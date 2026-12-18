@@ -1,6 +1,6 @@
 # ADR-003: Deterministic Rule-First Diagnostics with Guarded LLM Explanation
 
-- **Status:** PROPOSED
+- **Status:** ACCEPTED
 - **Author:** AG-03 (System Architect)
 - **Approver:** Human Product Owner & Architecture Owner
 - **Date:** 2026-12-18

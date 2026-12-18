@@ -1,6 +1,6 @@
 # ADR-007: Defer External Message Broker; Use Transactional Outbox When Needed
 
-- **Status:** PROPOSED
+- **Status:** ACCEPTED
 - **Author:** AG-03 (System Architect)
 - **Approver:** Human Architecture Owner
 - **Date:** 2026-12-18

@@ -1,6 +1,6 @@
 # ADR-005: Privacy-First Crowd Intelligence Opt-In (Default OFF, Deferred to V2)
 
-- **Status:** PROPOSED
+- **Status:** ACCEPTED
 - **Author:** AG-03 (System Architect)
 - **Approver:** Human Privacy Owner & Product Owner
 - **Date:** 2026-12-18

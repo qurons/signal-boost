@@ -1,6 +1,6 @@
 # ADR-001: Modular Monolith Backend for MVP
 
-- **Status:** PROPOSED
+- **Status:** ACCEPTED
 - **Author:** AG-03 (System Architect)
 - **Approver:** Human Architecture Owner
 - **Date:** 2026-12-18

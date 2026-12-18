@@ -1,6 +1,6 @@
 # ADR-004: Local-First, Offline-Capable Diagnostics & Optional Account
 
-- **Status:** PROPOSED
+- **Status:** ACCEPTED
 - **Author:** AG-03 (System Architect)
 - **Approver:** Human Product Owner & Architecture Owner
 - **Date:** 2026-12-18
