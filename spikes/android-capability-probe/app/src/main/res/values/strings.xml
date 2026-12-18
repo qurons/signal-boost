@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">SignalBoost G0 Probe</string>
+    <string name="probe_subtitle">Phase 0 Android Capability &amp; API Availability Probe (SBA-0001)</string>
+    <string name="permission_edu_title">Optional Permissions Disclosure</string>
+    <string name="permission_edu_body">Basic connectivity state works with zero sensitive permissions. Android requires Fine Location to read detailed CellInfo (LTE/NR RSRP/RSRQ) and Phone State to enumerate Dual-SIM subscriptions. Data stays on-device and is never uploaded.</string>
+    <string name="btn_grant_optional">Review Optional Permissions</string>
+    <string name="btn_run_probe">Run Capability Probe</string>
+    <string name="btn_copy_json">Copy JSON Report</string>
+    <string name="status_ready">Tap "Run Capability Probe" to inspect public API availability on this device.</string>
+    <string name="copied_toast">Probe JSON copied to clipboard.</string>
+</resources>

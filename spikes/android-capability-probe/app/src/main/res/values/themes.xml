@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.SignalBoostProbe" parent="Theme.AppCompat.DayNight.DarkActionBar" />
+</resources>

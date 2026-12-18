@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://signalboost.ai/schemas/ai-explanation-v1.0.json",
+  "title": "SignalBoost AI Explanation Output Schema v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "headline",
+    "plainLanguageSummary",
+    "likelyCauses",
+    "evidenceRefs",
+    "alternativeExplanations",
+    "unknowns",
+    "recommendedActions",
+    "retestRecommended"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "headline": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 140
+    },
+    "plainLanguageSummary": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 600
+    },
+    "likelyCauses": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "confidence", "evidenceRefs"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "RADIO_POWER_LIMITATION",
+              "RADIO_QUALITY_LIMITATION",
+              "WIFI_LINK_LIMITATION",
+              "ACCESS_NETWORK_UNAVAILABLE",
+              "DNS_RESOLUTION_DELAY",
+              "HIGH_RTT",
+              "HIGH_JITTER",
+              "OBSERVED_PACKET_LOSS",
+              "LOW_THROUGHPUT",
+              "ENDPOINT_LIMITATION_POSSIBLE",
+              "TRANSPORT_PATH_LIMITATION_POSSIBLE",
+              "DEVICE_OR_OS_LIMITATION",
+              "INSUFFICIENT_EVIDENCE"
+            ]
+          },
+          "confidence": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH"]
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "evidenceRefs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "alternativeExplanations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 5,
+        "maxLength": 240
+      }
+    },
+    "unknowns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 5,
+        "maxLength": 240
+      }
+    },
+    "recommendedActions": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["actionCode", "title", "steps", "expectedOutcome"],
+        "properties": {
+          "actionCode": {
+            "type": "string",
+            "enum": [
+              "RETEST_SAME_NETWORK",
+              "RETEST_SECOND_ENDPOINT",
+              "MOVE_NEAR_WINDOW_OR_OUTDOORS",
+              "MOVE_CLOSER_TO_ROUTER",
+              "TRY_5GHZ_OR_24GHZ_BAND",
+              "SWITCH_TO_WIFI_IF_AVAILABLE",
+              "COMPARE_WITH_CELLULAR",
+              "CHECK_AIRPLANE_AND_SIM",
+              "TOGGLE_MOBILE_DATA",
+              "COMPLETE_CAPTIVE_PORTAL_LOGIN",
+              "CHECK_PRIVATE_DNS_OR_VPN",
+              "REVIEW_OPTIONAL_PERMISSIONS"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 200
+            }
+          },
+          "expectedOutcome": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 240
+          }
+        }
+      }
+    },
+    "retestRecommended": {
+      "type": "boolean"
+    }
+  }
+}

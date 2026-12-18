@@ -1,0 +1,964 @@
+openapi: 3.1.0
+info:
+  title: SignalBoost AI API
+  version: 1.0.0
+  description: >
+    Canonical REST/JSON contract for SignalBoost AI (source: SignalDoc/09_API_CONTRACT.md).
+    All timestamps are UTC ISO-8601. All IDs are UUIDs. JSON fields use camelCase.
+    Every response includes X-Correlation-Id. Retryable writes require Idempotency-Key.
+servers:
+  - url: https://api.signalboost.example/api/v1
+    description: Production placeholder
+  - url: http://localhost:8080/api/v1
+    description: Local development
+
+tags:
+  - name: Configuration
+  - name: Sessions
+  - name: Diagnostics
+  - name: Rules
+  - name: Consent
+  - name: Exports
+  - name: Privacy
+
+security:
+  - bearerAuth: []
+  - {}
+
+paths:
+  /app-config:
+    get:
+      tags: [Configuration]
+      operationId: getAppConfig
+      summary: Retrieve safe remote configuration
+      responses:
+        "200":
+          description: Safe remote configuration
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfigResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /capabilities:
+    get:
+      tags: [Configuration]
+      operationId: getServerCapabilities
+      summary: Retrieve supported server features and active versions
+      responses:
+        "200":
+          description: Supported server capabilities
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerCapabilitiesResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /sessions:
+    post:
+      tags: [Sessions]
+      operationId: createSession
+      summary: Create a diagnostic session
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSessionRequest"
+      responses:
+        "201":
+          description: Session created
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateSessionResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    get:
+      tags: [Sessions]
+      operationId: listSessions
+      summary: List diagnostic sessions with cursor pagination
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Opaque cursor encoded from stable sort key (createdAt, id)
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated session history
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedSessionsResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /sessions/{id}:
+    get:
+      tags: [Sessions]
+      operationId: getSession
+      summary: Get full session report
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: Session report
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionReportResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /sessions/{id}/snapshots:
+    post:
+      tags: [Sessions]
+      operationId: submitSnapshot
+      summary: Submit canonical network snapshot for a session
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitSnapshotRequest"
+      responses:
+        "201":
+          description: Snapshot accepted
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SnapshotAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /sessions/{id}/measurements:
+    post:
+      tags: [Sessions]
+      operationId: submitMeasurement
+      summary: Submit performance measurement result for a session
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitMeasurementRequest"
+      responses:
+        "201":
+          description: Measurement accepted
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeasurementAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /sessions/{id}/diagnose:
+    post:
+      tags: [Diagnostics]
+      operationId: diagnoseSession
+      summary: Run deterministic server-side diagnostic rules for a session
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Deterministic diagnosis findings
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiagnoseResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /sessions/{id}/explanation:
+    post:
+      tags: [Diagnostics]
+      operationId: explainSession
+      summary: Generate schema-validated AI explanation (or deterministic fallback)
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExplanationRequest"
+      responses:
+        "200":
+          description: Validated explanation or deterministic fallback
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiExplanationResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /sessions/{id}/comparison:
+    post:
+      tags: [Diagnostics]
+      operationId: compareSessions
+      summary: Compare a baseline session with a retest session
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionComparisonRequest"
+      responses:
+        "200":
+          description: Structured before/after comparison
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionComparisonResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /rules/metadata:
+    get:
+      tags: [Rules]
+      operationId: getRulesMetadata
+      summary: Retrieve active deterministic ruleset and scoring metadata
+      responses:
+        "200":
+          description: Ruleset metadata
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RulesMetadataResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /consents:
+    get:
+      tags: [Consent]
+      operationId: getConsents
+      summary: Get current purpose-specific consent states
+      responses:
+        "200":
+          description: Consent state list
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentListResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /consents/{purpose}:
+    put:
+      tags: [Consent]
+      operationId: updateConsent
+      summary: Grant or withdraw consent for a specific purpose
+      parameters:
+        - name: purpose
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ConsentPurpose"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConsentRequest"
+      responses:
+        "200":
+          description: Updated consent record
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentRecordDto"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /exports:
+    post:
+      tags: [Exports]
+      operationId: createExportJob
+      summary: Request asynchronous export job (JSON/CSV)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExportRequest"
+      responses:
+        "202":
+          description: Export job queued
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportJobResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /exports/{id}:
+    get:
+      tags: [Exports]
+      operationId: getExportJob
+      summary: Get export job status and short-lived signed URL when ready
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Export job status
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportJobResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /me/data:
+    delete:
+      tags: [Privacy]
+      operationId: requestUserDataDeletion
+      summary: Request account and cloud data deletion
+      security:
+        - bearerAuth: []
+      responses:
+        "202":
+          description: Deletion workflow initiated
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletionRequestResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: OIDC Authorization Code + PKCE access token
+
+  headers:
+    CorrelationId:
+      description: Unique request correlation ID
+      schema:
+        type: string
+        format: uuid
+
+  parameters:
+    SessionId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: Client-generated UUID to protect retryable writes
+
+  responses:
+    ErrorResponse:
+      description: Standard error envelope
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+  schemas:
+    Platform:
+      type: string
+      enum: [ANDROID, IOS]
+
+    NetworkTransport:
+      type: string
+      enum: [CELLULAR, WIFI, ETHERNET, VPN, OTHER, NONE, UNKNOWN]
+
+    RadioTechnology:
+      type: string
+      enum: [GSM, UMTS, LTE, NR_NSA, NR_SA, NR, OTHER, UNKNOWN]
+
+    AvailabilityStatus:
+      type: string
+      enum:
+        - AVAILABLE
+        - PERMISSION_REQUIRED
+        - OS_RESTRICTED
+        - DEVICE_UNSUPPORTED
+        - TEMPORARILY_UNAVAILABLE
+        - NOT_APPLICABLE
+
+    QualityFlag:
+      type: string
+      enum:
+        - VALID
+        - PARTIAL
+        - CANCELLED
+        - TIMEOUT
+        - ENDPOINT_UNHEALTHY
+        - NETWORK_CHANGED
+        - TRANSPORT_CHANGED
+        - LOW_SAMPLE_COUNT
+        - STALE_RADIO
+        - OUT_OF_RANGE
+        - NOISY
+        - DEVICE_REPORTED
+        - DERIVED
+        - ESTIMATED
+
+    ConfidenceBand:
+      type: string
+      enum: [LOW, MEDIUM, HIGH]
+
+    Severity:
+      type: string
+      enum: [INFO, LOW, MEDIUM, HIGH, CRITICAL]
+
+    OverallStatus:
+      type: string
+      enum: [GOOD, DEGRADED, POOR, PARTIAL, INSUFFICIENT_EVIDENCE]
+
+    HypothesisCode:
+      type: string
+      enum:
+        - RADIO_POWER_LIMITATION
+        - RADIO_QUALITY_LIMITATION
+        - WIFI_LINK_LIMITATION
+        - ACCESS_NETWORK_UNAVAILABLE
+        - DNS_RESOLUTION_DELAY
+        - HIGH_RTT
+        - HIGH_JITTER
+        - OBSERVED_PACKET_LOSS
+        - LOW_THROUGHPUT
+        - ENDPOINT_LIMITATION_POSSIBLE
+        - TRANSPORT_PATH_LIMITATION_POSSIBLE
+        - DEVICE_OR_OS_LIMITATION
+        - INSUFFICIENT_EVIDENCE
+
+    ConsentPurpose:
+      type: string
+      enum:
+        - LOCAL_DIAGNOSTICS
+        - CLOUD_HISTORY_SYNC
+        - AI_EXTERNAL_EXPLANATION
+        - CROWD_TELEMETRY
+        - OPTIONAL_ANALYTICS
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, messageKey, correlationId, retryable, details]
+          properties:
+            code:
+              type: string
+              example: MEASUREMENT_INVALID
+            messageKey:
+              type: string
+              example: error.measurement.invalid
+            correlationId:
+              type: string
+              format: uuid
+            retryable:
+              type: boolean
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  reason:
+                    type: string
+
+    AppConfigResponse:
+      type: object
+      required: [minSupportedAppVersion, aiExplanationEnabled, crowdUploadEnabled, activeMeasurementEndpoints, correlationId]
+      properties:
+        minSupportedAppVersion:
+          type: string
+        aiExplanationEnabled:
+          type: boolean
+        crowdUploadEnabled:
+          type: boolean
+        activeMeasurementEndpoints:
+          type: array
+          items:
+            type: object
+            required: [endpointId, region, protocol, baseUrl, healthy]
+            properties:
+              endpointId: { type: string }
+              region: { type: string }
+              protocol: { type: string }
+              baseUrl: { type: string, format: uri }
+              healthy: { type: boolean }
+        correlationId:
+          type: string
+          format: uuid
+
+    ServerCapabilitiesResponse:
+      type: object
+      required: [apiVersion, rulesetVersion, scoringVersion, aiSchemaVersion, supportedExportFormats, correlationId]
+      properties:
+        apiVersion: { type: string }
+        rulesetVersion: { type: string }
+        scoringVersion: { type: string }
+        aiSchemaVersion: { type: string }
+        supportedExportFormats:
+          type: array
+          items: { type: string, enum: [JSON, CSV] }
+        correlationId:
+          type: string
+          format: uuid
+
+    CreateSessionRequest:
+      type: object
+      required: [clientSessionId, platform, appVersion, osVersion, transport, startedAt, capabilityProfileVersion]
+      properties:
+        clientSessionId: { type: string, format: uuid }
+        platform: { $ref: "#/components/schemas/Platform" }
+        appVersion: { type: string }
+        osVersion: { type: string }
+        deviceFamily: { type: ["string", "null"] }
+        transport: { $ref: "#/components/schemas/NetworkTransport" }
+        radioTechnology: { oneOf: [{ $ref: "#/components/schemas/RadioTechnology" }, { type: "null" }] }
+        startedAt: { type: string, format: date-time }
+        capabilityProfileVersion: { type: string }
+
+    CreateSessionResponse:
+      type: object
+      required: [sessionId, status, rulesetVersion, correlationId]
+      properties:
+        sessionId: { type: string, format: uuid }
+        status: { type: string, enum: [CREATED, IN_PROGRESS, COMPLETED, PARTIAL, FAILED] }
+        rulesetVersion: { type: string }
+        correlationId: { type: string, format: uuid }
+
+    MetricValueDto:
+      type: object
+      required: [metricId, code, source, collectedAt, availability, quality]
+      properties:
+        metricId: { type: string }
+        code: { type: string, example: LTE_RSRP }
+        rawValue: { type: ["string", "null"] }
+        numericValue: { type: ["number", "null"] }
+        unit: { type: ["string", "null"], example: dBm }
+        source: { type: string, example: android.telephony.CellSignalStrengthLte.getRsrp }
+        observedAt: { type: ["string", "null"], format: date-time }
+        collectedAt: { type: string, format: date-time }
+        availability: { $ref: "#/components/schemas/AvailabilityStatus" }
+        limitationReason: { type: ["string", "null"] }
+        quality:
+          type: array
+          items: { $ref: "#/components/schemas/QualityFlag" }
+
+    SubmitSnapshotRequest:
+      type: object
+      required: [snapshotId, capturedAt, transport, metrics, capabilityProfileVersion, qualityFlags]
+      properties:
+        snapshotId: { type: string, format: uuid }
+        capturedAt: { type: string, format: date-time }
+        transport: { $ref: "#/components/schemas/NetworkTransport" }
+        radioTechnology: { oneOf: [{ $ref: "#/components/schemas/RadioTechnology" }, { type: "null" }] }
+        internetValidated: { type: ["boolean", "null"] }
+        captivePortalDetected: { type: ["boolean", "null"] }
+        capabilityProfileVersion: { type: string }
+        metrics:
+          type: array
+          items: { $ref: "#/components/schemas/MetricValueDto" }
+        qualityFlags:
+          type: array
+          items: { $ref: "#/components/schemas/QualityFlag" }
+
+    SnapshotAcceptedResponse:
+      type: object
+      required: [snapshotId, sessionId, correlationId]
+      properties:
+        snapshotId: { type: string, format: uuid }
+        sessionId: { type: string, format: uuid }
+        correlationId: { type: string, format: uuid }
+
+    SubmitMeasurementRequest:
+      type: object
+      required:
+        - measurementId
+        - testMethodVersion
+        - endpointId
+        - endpointRegion
+        - protocol
+        - startedAt
+        - completedAt
+        - bytesDownloaded
+        - bytesUploaded
+        - status
+        - qualityFlags
+      properties:
+        measurementId: { type: string, format: uuid }
+        testMethodVersion: { type: string, example: perf-1.0.0 }
+        endpointId: { type: string }
+        endpointRegion: { type: string }
+        protocol: { type: string, example: HTTPS }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time }
+        downloadBps: { type: ["integer", "null"], minimum: 0 }
+        uploadBps: { type: ["integer", "null"], minimum: 0 }
+        latencyMs: { type: ["number", "null"], minimum: 0 }
+        jitterMs: { type: ["number", "null"], minimum: 0 }
+        jitterMethod: { type: ["string", "null"] }
+        packetLossRatio: { type: ["number", "null"], minimum: 0, maximum: 1 }
+        packetLossMethod: { type: ["string", "null"] }
+        dnsDurationMs: { type: ["number", "null"], minimum: 0 }
+        dnsResolverPath: { type: ["string", "null"] }
+        bytesDownloaded: { type: integer, minimum: 0 }
+        bytesUploaded: { type: integer, minimum: 0 }
+        status: { type: string, enum: [COMPLETED, PARTIAL, CANCELLED, FAILED, TIMEOUT] }
+        qualityFlags:
+          type: array
+          items: { $ref: "#/components/schemas/QualityFlag" }
+
+    MeasurementAcceptedResponse:
+      type: object
+      required: [measurementId, sessionId, correlationId]
+      properties:
+        measurementId: { type: string, format: uuid }
+        sessionId: { type: string, format: uuid }
+        correlationId: { type: string, format: uuid }
+
+    DiagnosticFindingDto:
+      type: object
+      required: [findingId, ruleId, ruleVersion, category, severity, confidence, evidenceRefs, limitations, allowedActionCodes]
+      properties:
+        findingId: { type: string, format: uuid }
+        ruleId: { type: string }
+        ruleVersion: { type: string }
+        category: { $ref: "#/components/schemas/HypothesisCode" }
+        severity: { $ref: "#/components/schemas/Severity" }
+        confidence: { $ref: "#/components/schemas/ConfidenceBand" }
+        evidenceRefs:
+          type: array
+          items: { type: string }
+        limitations:
+          type: array
+          items: { type: string }
+        alternativeHypotheses:
+          type: array
+          items: { type: string }
+        allowedActionCodes:
+          type: array
+          items: { type: string }
+
+    DiagnoseResponse:
+      type: object
+      required: [sessionId, diagnosisVersion, rulesetVersion, scoringVersion, findings, overallStatus, confidence, unknowns, createdAt, correlationId]
+      properties:
+        sessionId: { type: string, format: uuid }
+        diagnosisVersion: { type: string }
+        rulesetVersion: { type: string }
+        scoringVersion: { type: string }
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/DiagnosticFindingDto" }
+        overallStatus: { $ref: "#/components/schemas/OverallStatus" }
+        confidence: { $ref: "#/components/schemas/ConfidenceBand" }
+        unknowns:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+        correlationId: { type: string, format: uuid }
+
+    ExplanationRequest:
+      type: object
+      properties:
+        locale:
+          type: string
+          default: en
+          enum: [en, uz, ru]
+        mode:
+          type: string
+          default: SIMPLE
+          enum: [SIMPLE, PROFESSIONAL]
+
+    AiExplanationResponse:
+      type: object
+      required:
+        - schemaVersion
+        - headline
+        - plainLanguageSummary
+        - likelyCauses
+        - evidenceRefs
+        - alternativeExplanations
+        - unknowns
+        - recommendedActions
+        - retestRecommended
+        - fallbackUsed
+        - correlationId
+      properties:
+        schemaVersion: { type: string, enum: ["1.0"] }
+        headline: { type: string }
+        plainLanguageSummary: { type: string }
+        likelyCauses:
+          type: array
+          items:
+            type: object
+            required: [code, confidence, evidenceRefs]
+            properties:
+              code: { $ref: "#/components/schemas/HypothesisCode" }
+              confidence: { $ref: "#/components/schemas/ConfidenceBand" }
+              evidenceRefs:
+                type: array
+                items: { type: string }
+        evidenceRefs:
+          type: array
+          items: { type: string }
+        alternativeExplanations:
+          type: array
+          items: { type: string }
+        unknowns:
+          type: array
+          items: { type: string }
+        recommendedActions:
+          type: array
+          items:
+            type: object
+            required: [actionCode, title, steps, expectedOutcome]
+            properties:
+              actionCode: { type: string }
+              title: { type: string }
+              steps:
+                type: array
+                items: { type: string }
+              expectedOutcome: { type: string }
+        retestRecommended: { type: boolean }
+        fallbackUsed: { type: boolean }
+        provider: { type: ["string", "null"] }
+        modelId: { type: ["string", "null"] }
+        promptVersion: { type: ["string", "null"] }
+        correlationId: { type: string, format: uuid }
+
+    SessionSummaryDto:
+      type: object
+      required: [sessionId, startedAt, transport, status, overallStatus, confidence]
+      properties:
+        sessionId: { type: string, format: uuid }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: ["string", "null"], format: date-time }
+        transport: { $ref: "#/components/schemas/NetworkTransport" }
+        status: { type: string }
+        overallStatus: { $ref: "#/components/schemas/OverallStatus" }
+        confidence: { $ref: "#/components/schemas/ConfidenceBand" }
+
+    PaginatedSessionsResponse:
+      type: object
+      required: [items, nextCursor, correlationId]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SessionSummaryDto" }
+        nextCursor: { type: ["string", "null"] }
+        correlationId: { type: string, format: uuid }
+
+    SessionReportResponse:
+      type: object
+      required: [session, snapshots, measurements, findings, correlationId]
+      properties:
+        session: { $ref: "#/components/schemas/SessionSummaryDto" }
+        snapshots:
+          type: array
+          items: { $ref: "#/components/schemas/SubmitSnapshotRequest" }
+        measurements:
+          type: array
+          items: { $ref: "#/components/schemas/SubmitMeasurementRequest" }
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/DiagnosticFindingDto" }
+        explanation: { oneOf: [{ $ref: "#/components/schemas/AiExplanationResponse" }, { type: "null" }] }
+        correlationId: { type: string, format: uuid }
+
+    SessionComparisonRequest:
+      type: object
+      required: [retestSessionId]
+      properties:
+        retestSessionId: { type: string, format: uuid }
+        actionTakenCode: { type: ["string", "null"] }
+
+    SessionComparisonResponse:
+      type: object
+      required: [comparisonId, baselineSessionId, retestSessionId, methodComparability, differences, deltas, outcome, correlationId]
+      properties:
+        comparisonId: { type: string, format: uuid }
+        baselineSessionId: { type: string, format: uuid }
+        retestSessionId: { type: string, format: uuid }
+        methodComparability: { type: string, enum: [COMPARABLE, PARTIALLY_COMPARABLE, NOT_COMPARABLE] }
+        differences:
+          type: array
+          items: { type: string }
+        deltas:
+          type: object
+          additionalProperties: true
+        outcome: { type: string, enum: [IMPROVED, UNCHANGED, DEGRADED, INCONCLUSIVE] }
+        correlationId: { type: string, format: uuid }
+
+    RulesMetadataResponse:
+      type: object
+      required: [rulesetVersion, scoringVersion, effectiveDate, ruleCount, correlationId]
+      properties:
+        rulesetVersion: { type: string }
+        scoringVersion: { type: string }
+        effectiveDate: { type: string, format: date }
+        ruleCount: { type: integer }
+        correlationId: { type: string, format: uuid }
+
+    ConsentRecordDto:
+      type: object
+      required: [purpose, policyVersion, granted, recordedAt]
+      properties:
+        purpose: { $ref: "#/components/schemas/ConsentPurpose" }
+        policyVersion: { type: string }
+        granted: { type: boolean }
+        recordedAt: { type: string, format: date-time }
+        withdrawnAt: { type: ["string", "null"], format: date-time }
+
+    ConsentListResponse:
+      type: object
+      required: [consents, correlationId]
+      properties:
+        consents:
+          type: array
+          items: { $ref: "#/components/schemas/ConsentRecordDto" }
+        correlationId: { type: string, format: uuid }
+
+    UpdateConsentRequest:
+      type: object
+      required: [policyVersion, granted]
+      properties:
+        policyVersion: { type: string }
+        granted: { type: boolean }
+
+    CreateExportRequest:
+      type: object
+      required: [format, sessionIds]
+      properties:
+        format: { type: string, enum: [JSON, CSV] }
+        sessionIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string, format: uuid }
+
+    ExportJobResponse:
+      type: object
+      required: [exportId, status, format, createdAt, correlationId]
+      properties:
+        exportId: { type: string, format: uuid }
+        status: { type: string, enum: [QUEUED, PROCESSING, READY, EXPIRED, FAILED] }
+        format: { type: string, enum: [JSON, CSV] }
+        downloadUrl: { type: ["string", "null"], format: uri }
+        expiresAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        correlationId: { type: string, format: uuid }
+
+    DeletionRequestResponse:
+      type: object
+      required: [deletionId, status, requestedAt, correlationId]
+      properties:
+        deletionId: { type: string, format: uuid }
+        status: { type: string, enum: [ACCEPTED, PROCESSING, COMPLETED] }
+        requestedAt: { type: string, format: date-time }
+        correlationId: { type: string, format: uuid }
