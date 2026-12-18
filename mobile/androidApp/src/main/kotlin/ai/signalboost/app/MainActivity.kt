@@ -1,0 +1,1463 @@
+package ai.signalboost.app
+
+import ai.signalboost.ai.AiExplanation
+import ai.signalboost.ai.AiValidationStatus
+import ai.signalboost.ai.PiiRedactor
+import ai.signalboost.app.platform.AndroidNetworkCollector
+import ai.signalboost.app.platform.ProbeStep
+import ai.signalboost.app.platform.QuickLocalPerformanceProbe
+import ai.signalboost.consent.ConsentPurpose
+import ai.signalboost.consent.ConsentRecord
+import ai.signalboost.contracts.AvailabilityStatus
+import ai.signalboost.contracts.LocaleCode
+import ai.signalboost.contracts.MetricValue
+import ai.signalboost.contracts.OverallStatus
+import ai.signalboost.diagnostics.DeterministicFallbackExplainer
+import ai.signalboost.domain.ComparisonOutcome
+import ai.signalboost.domain.DiagnosticReport
+import ai.signalboost.domain.RetestComparison
+import ai.signalboost.history.FileJsonHistoryRepository
+import ai.signalboost.history.StoredSessionRecord
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
+import androidx.core.app.ActivityCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.Locale
+
+private enum class MainTab { HOME, DIAGNOSE, HISTORY, SETTINGS }
+
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val REQ_OPTIONAL_RADIO_PERMS = 1001
+        private const val STATE_SELECTED_TAB = "selected_tab"
+        private const val STATE_TECH_EXPANDED = "tech_expanded"
+
+        private const val COLOR_BG = "#F1F5F9"
+        private const val COLOR_CARD = "#FFFFFF"
+        private const val COLOR_BORDER = "#CBD5E1"
+        private const val COLOR_TEXT_PRIMARY = "#0F172A"
+        private const val COLOR_TEXT_SECONDARY = "#334155"
+        private const val COLOR_PRIMARY = "#134E4A"
+        private const val COLOR_ACCENT = "#0D9488"
+        private const val COLOR_DANGER = "#B91C1C"
+        private const val COLOR_WARN_BG = "#FEF3C7"
+        private const val COLOR_WARN_TEXT = "#92400E"
+        private const val COLOR_OK_BG = "#DCFCE7"
+        private const val COLOR_OK_TEXT = "#166534"
+        private const val COLOR_BAD_BG = "#FEE2E2"
+        private const val COLOR_BAD_TEXT = "#991B1B"
+        private const val COLOR_INFO_BG = "#E0F2FE"
+        private const val COLOR_INFO_TEXT = "#075985"
+    }
+
+    private lateinit var preferences: AppPreferences
+    private lateinit var networkCollector: AndroidNetworkCollector
+    private lateinit var historyRepository: FileJsonHistoryRepository
+    private lateinit var orchestrator: DeviceDiagnosticOrchestrator
+
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prettyJson = Json { prettyPrint = true; ignoreUnknownKeys = true }
+
+    private var currentTab: MainTab = MainTab.HOME
+    private var currentStep: ProbeStep = ProbeStep.IDLE
+    private var isDiagnosing: Boolean = false
+    private var lastCancelled: Boolean = false
+    private var techDetailsExpanded: Boolean = false
+    private var activeJob: Job? = null
+
+    private var activeRecord: StoredSessionRecord? = null
+    private var cachedHistory: List<StoredSessionRecord> = emptyList()
+
+    private lateinit var contentContainer: LinearLayout
+    private lateinit var navButtons: Map<MainTab, Button>
+
+    override fun attachBaseContext(newBase: Context) {
+        val prefs = newBase.getSharedPreferences(AppPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        val localeTag = LocaleCode.fromTag(prefs.getString("locale_tag", LocaleCode.EN.tag)).tag
+        val locale = Locale.forLanguageTag(localeTag)
+        Locale.setDefault(locale)
+        val config = Configuration(newBase.resources.configuration)
+        config.setLocale(locale)
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        preferences = AppPreferences(this)
+        networkCollector = AndroidNetworkCollector(this)
+        historyRepository = FileJsonHistoryRepository(File(filesDir, "sessions.json"))
+        orchestrator = DeviceDiagnosticOrchestrator(
+            networkCollector = networkCollector,
+            probeRunner = QuickLocalPerformanceProbe(
+                transportProvider = { networkCollector.currentTransport() }
+            ),
+            historyRepository = historyRepository
+        )
+
+        if (savedInstanceState != null) {
+            currentTab = runCatching {
+                MainTab.valueOf(savedInstanceState.getString(STATE_SELECTED_TAB, MainTab.HOME.name))
+            }.getOrDefault(MainTab.HOME)
+            techDetailsExpanded = savedInstanceState.getBoolean(STATE_TECH_EXPANDED, false)
+        }
+
+        title = getString(R.string.app_name)
+        setContentView(buildRootLayout())
+        loadHistoryAsync()
+        renderCurrentTab()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SELECTED_TAB, currentTab.name)
+        outState.putBoolean(STATE_TECH_EXPANDED, techDetailsExpanded)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        activeJob?.cancel()
+        activityScope.cancel()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_OPTIONAL_RADIO_PERMS) {
+            renderCurrentTab()
+        }
+    }
+
+    private fun buildRootLayout(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(COLOR_BG))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val scrollView = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            isFillViewport = true
+        }
+
+        contentContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(20))
+        }
+        scrollView.addView(contentContainer)
+        root.addView(scrollView)
+
+        val divider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+            setBackgroundColor(Color.parseColor(COLOR_BORDER))
+        }
+        root.addView(divider)
+
+        val navBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor(COLOR_CARD))
+            setPadding(dp(4), dp(6), dp(4), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val tabs = listOf(
+            MainTab.HOME to R.string.nav_home,
+            MainTab.DIAGNOSE to R.string.nav_diagnose,
+            MainTab.HISTORY to R.string.nav_history,
+            MainTab.SETTINGS to R.string.nav_settings
+        )
+        val btnMap = linkedMapOf<MainTab, Button>()
+        tabs.forEach { (tab, labelRes) ->
+            val btn = Button(this).apply {
+                text = getString(labelRes)
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                }
+                setOnClickListener { switchTab(tab) }
+            }
+            btnMap[tab] = btn
+            navBar.addView(btn)
+        }
+        navButtons = btnMap
+        root.addView(navBar)
+        updateNavBarStyles()
+        return root
+    }
+
+    private fun switchTab(tab: MainTab) {
+        currentTab = tab
+        updateNavBarStyles()
+        if (tab == MainTab.HISTORY) {
+            loadHistoryAsync(renderOnDone = true)
+        } else {
+            renderCurrentTab()
+        }
+    }
+
+    private fun updateNavBarStyles() {
+        navButtons.forEach { (tab, button) ->
+            val selected = tab == currentTab
+            button.background = roundedRect(
+                fillColor = if (selected) COLOR_PRIMARY else "#E2E8F0",
+                strokeColor = if (selected) COLOR_PRIMARY else COLOR_BORDER,
+                radiusDp = 8
+            )
+            button.setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_PRIMARY))
+            button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+    }
+
+    private fun renderCurrentTab() {
+        contentContainer.removeAllViews()
+        when (currentTab) {
+            MainTab.HOME -> renderHomeTab()
+            MainTab.DIAGNOSE -> renderDiagnoseTab()
+            MainTab.HISTORY -> renderHistoryTab()
+            MainTab.SETTINGS -> renderSettingsTab()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // HOME TAB
+    // -------------------------------------------------------------------------
+    private fun renderHomeTab() {
+        contentContainer.addView(sectionHeader(getString(R.string.home_title), getString(R.string.home_subtitle)))
+
+        val capabilities = networkCollector.collectCapabilities()
+        val snapshot = networkCollector.collectSnapshot(sessionId = "home-preview")
+
+        // 1. Current Connection Summary Card
+        val connCard = createCard()
+        connCard.addView(cardTitle(getString(R.string.home_connection_card_title)))
+        connCard.addView(keyValueRow(getString(R.string.home_transport_label), snapshot.transport.name))
+        connCard.addView(
+            keyValueRow(
+                getString(R.string.home_radio_tech_label),
+                snapshot.radioTechnology?.name ?: getString(R.string.home_unknown)
+            )
+        )
+        connCard.addView(
+            keyValueRow(
+                getString(R.string.home_validated_label),
+                formatTriStateBool(snapshot.internetValidated)
+            )
+        )
+        connCard.addView(
+            keyValueRow(
+                getString(R.string.home_captive_label),
+                formatTriStateBool(snapshot.captivePortalDetected)
+            )
+        )
+
+        val btnRow = horizontalRow(topMarginDp = 10)
+        btnRow.addView(
+            primaryButton(getString(R.string.home_diagnose_cta)) {
+                switchTab(MainTab.DIAGNOSE)
+                startDiagnosis(baseline = null)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f).apply {
+                marginEnd = dp(6)
+            }
+        )
+        btnRow.addView(
+            secondaryButton(getString(R.string.home_refresh)) { renderCurrentTab() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        connCard.addView(btnRow)
+        contentContainer.addView(connCard)
+
+        // 2. Onboarding / Permission Education Card (shown before OS prompt)
+        val needsOptionalPerms = !capabilities.hasFineLocationPermission || !capabilities.hasReadPhoneStatePermission
+        if (needsOptionalPerms && !preferences.permissionEducationDismissed) {
+            val permCard = createCard(fillColor = "#FFFBEB", strokeColor = "#F59E0B")
+            permCard.addView(cardTitle(getString(R.string.perm_card_title)))
+            permCard.addView(bodyText(getString(R.string.perm_card_body), topMarginDp = 6))
+
+            val permActions = horizontalRow(topMarginDp = 10)
+            permActions.addView(
+                primaryButton(getString(R.string.perm_grant_cta)) {
+                    requestOptionalRadioPermissions()
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f).apply {
+                    marginEnd = dp(6)
+                }
+            )
+            permActions.addView(
+                secondaryButton(getString(R.string.perm_not_now)) {
+                    preferences.permissionEducationDismissed = true
+                    renderCurrentTab()
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f)
+            )
+            permCard.addView(permActions)
+            contentContainer.addView(permCard)
+        } else if (!needsOptionalPerms) {
+            val okBanner = createCard(fillColor = COLOR_OK_BG, strokeColor = "#86EFAC")
+            okBanner.addView(bodyText(getString(R.string.perm_all_granted), colorHex = COLOR_OK_TEXT, bold = true))
+            contentContainer.addView(okBanner)
+        }
+
+        // 3. Device Capability Availability Badges
+        val capCard = createCard()
+        capCard.addView(cardTitle(getString(R.string.home_capabilities_title)))
+        capCard.addView(bodyText(getString(R.string.home_capabilities_note), sizeSp = 12f, topMarginDp = 2))
+        capCard.addView(
+            bodyText(
+                "${capabilities.deviceFamily} • API ${capabilities.sdkInt} • ${capabilities.capabilityProfileVersion}",
+                sizeSp = 12f,
+                topMarginDp = 4,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+
+        capabilities.items.forEach { item ->
+            val itemBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            val headerRow = horizontalRow(topMarginDp = 0)
+            headerRow.addView(
+                bodyText(item.capabilityCode, bold = true, sizeSp = 13f),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            headerRow.addView(availabilityBadge(item.availability))
+            itemBox.addView(headerRow)
+            itemBox.addView(bodyText(item.humanReadableReason, sizeSp = 12f, topMarginDp = 4))
+            capCard.addView(itemBox)
+        }
+        contentContainer.addView(capCard)
+    }
+
+    // -------------------------------------------------------------------------
+    // DIAGNOSE TAB
+    // -------------------------------------------------------------------------
+    private fun renderDiagnoseTab() {
+        val headerRow = horizontalRow(topMarginDp = 0)
+        headerRow.addView(
+            sectionHeader(getString(R.string.diag_title), null),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val modeBtnLabel = if (preferences.uiMode == UiMode.SIMPLE) {
+            getString(R.string.mode_switch_to_pro)
+        } else {
+            getString(R.string.mode_switch_to_simple)
+        }
+        headerRow.addView(
+            secondaryButton(modeBtnLabel) {
+                preferences.uiMode = if (preferences.uiMode == UiMode.SIMPLE) {
+                    UiMode.PROFESSIONAL
+                } else {
+                    UiMode.SIMPLE
+                }
+                renderCurrentTab()
+            }
+        )
+        contentContainer.addView(headerRow)
+
+        // Pre-test data disclosure banner (FR-PERF-007)
+        val disclosureCard = createCard(fillColor = COLOR_INFO_BG, strokeColor = "#7DD3FC")
+        disclosureCard.addView(cardTitle(getString(R.string.diag_disclosure_title), colorHex = COLOR_INFO_TEXT))
+        disclosureCard.addView(
+            bodyText(
+                getString(R.string.diag_disclosure_body),
+                sizeSp = 13f,
+                topMarginDp = 4,
+                colorHex = COLOR_INFO_TEXT
+            )
+        )
+        disclosureCard.addView(
+            bodyText(
+                "${getString(R.string.home_transport_label)}: ${networkCollector.currentTransport().name} • ${orchestrator.estimatedDataUsageLabel}",
+                sizeSp = 12f,
+                bold = true,
+                topMarginDp = 6,
+                colorHex = COLOR_INFO_TEXT
+            )
+        )
+
+        val actionRow = horizontalRow(topMarginDp = 10)
+        val startBtn = primaryButton(getString(R.string.diag_start_cta)) {
+            startDiagnosis(baseline = null)
+        }.apply {
+            isEnabled = !isDiagnosing
+            alpha = if (isDiagnosing) 0.5f else 1f
+        }
+        val cancelBtn = dangerButton(getString(R.string.diag_cancel_cta)) {
+            cancelActiveDiagnosis()
+        }.apply {
+            isEnabled = isDiagnosing
+            alpha = if (isDiagnosing) 1f else 0.45f
+        }
+        actionRow.addView(
+            startBtn,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(6) }
+        )
+        actionRow.addView(
+            cancelBtn,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        disclosureCard.addView(actionRow)
+        contentContainer.addView(disclosureCard)
+
+        // Live step status card
+        if (isDiagnosing) {
+            val progCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = "#F59E0B")
+            progCard.addView(cardTitle(getString(R.string.diag_running_label), colorHex = COLOR_WARN_TEXT))
+            progCard.addView(bodyText(stepLabel(currentStep), bold = true, topMarginDp = 6, colorHex = COLOR_WARN_TEXT))
+            contentContainer.addView(progCard)
+        } else if (lastCancelled) {
+            val cancelCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = "#F59E0B")
+            cancelCard.addView(bodyText(getString(R.string.diag_cancelled_msg), colorHex = COLOR_WARN_TEXT, bold = true))
+            contentContainer.addView(cancelCard)
+        }
+
+        val record = activeRecord
+        if (record == null) {
+            val emptyCard = createCard()
+            emptyCard.addView(bodyText(getString(R.string.diag_empty_state)))
+            contentContainer.addView(emptyCard)
+            return
+        }
+
+        val report = record.session.report
+        if (report == null) {
+            val emptyCard = createCard()
+            emptyCard.addView(bodyText(getString(R.string.diag_empty_state)))
+            contentContainer.addView(emptyCard)
+            return
+        }
+
+        // Always render deterministic explanation in the currently selected locale
+        val explanation = DeterministicFallbackExplainer.build(
+            report = report,
+            locale = preferences.localeCode,
+            status = record.explanation?.validationStatus ?: AiValidationStatus.FALLBACK_OFFLINE
+        )
+
+        if (preferences.uiMode == UiMode.SIMPLE) {
+            renderSimpleResultView(record, report, explanation)
+        } else {
+            renderProfessionalResultView(record, report, explanation)
+        }
+    }
+
+    private fun renderSimpleResultView(
+        record: StoredSessionRecord,
+        report: DiagnosticReport,
+        explanation: AiExplanation
+    ) {
+        val snapshot = record.session.snapshots.lastOrNull()
+        val perf = record.session.measurements.lastOrNull()
+
+        // Tier 1: Plain-language status
+        val tier1 = createCard()
+        tier1.addView(tierLabel(getString(R.string.res_tier_status)))
+        val statusRow = horizontalRow(topMarginDp = 6)
+        statusRow.addView(statusBadge(report.overallStatus))
+        statusRow.addView(
+            bodyText(
+                "  ${getString(R.string.mode_simple)}",
+                sizeSp = 12f,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+        tier1.addView(statusRow)
+        tier1.addView(bodyText(explanation.headline, sizeSp = 18f, bold = true, topMarginDp = 8))
+        contentContainer.addView(tier1)
+
+        // Tier 2: What was measured
+        val tier2 = createCard()
+        tier2.addView(tierLabel(getString(R.string.res_tier_measured)))
+        tier2.addView(keyValueRow(getString(R.string.home_transport_label), record.session.transport.name))
+        val radioMetric = snapshot?.metrics?.firstOrNull {
+            it.code in setOf("LTE_RSRP", "NR_SS_RSRP", "WIFI_RSSI")
+        }
+        if (radioMetric != null) {
+            val radioText = if (radioMetric.numericValue != null) {
+                "${radioMetric.numericValue!!.toInt()} ${radioMetric.unit.orEmpty()} (${radioMetric.code})"
+            } else {
+                "${radioMetric.availability.name} (${radioMetric.code})"
+            }
+            tier2.addView(keyValueRow("Signal", radioText))
+        }
+        val dlText = perf?.downloadBps?.let { String.format(Locale.US, "%.2f Mbps", it / 1_000_000.0) }
+            ?: getString(R.string.res_na)
+        val latText = perf?.latencyMs?.let { String.format(Locale.US, "%.0f ms", it) }
+            ?: getString(R.string.res_na)
+        val dnsText = perf?.dnsDurationMs?.let { String.format(Locale.US, "%.0f ms", it) }
+            ?: getString(R.string.res_na)
+        tier2.addView(keyValueRow("Download", dlText))
+        tier2.addView(keyValueRow("Latency (RTT)", latText))
+        tier2.addView(keyValueRow("DNS", dnsText))
+        contentContainer.addView(tier2)
+
+        // Tier 3: What the evidence suggests (top 3 findings)
+        val tier3 = createCard()
+        tier3.addView(tierLabel(getString(R.string.res_tier_evidence)))
+        tier3.addView(bodyText(explanation.plainLanguageSummary, topMarginDp = 6))
+        if (report.findings.isEmpty()) {
+            tier3.addView(bodyText(getString(R.string.res_no_degradation), sizeSp = 13f, topMarginDp = 6, colorHex = COLOR_OK_TEXT))
+        } else {
+            report.findings.take(3).forEach { f ->
+                tier3.addView(
+                    bodyText(
+                        "• ${f.category.name} [${f.severity.name} / ${f.confidence.name}] (refs: ${f.evidenceRefs.size})",
+                        sizeSp = 13f,
+                        bold = true,
+                        topMarginDp = 6
+                    )
+                )
+            }
+        }
+        contentContainer.addView(tier3)
+
+        // Tier 4: Confidence and why
+        val tier4 = createCard()
+        tier4.addView(tierLabel(getString(R.string.res_tier_confidence)))
+        tier4.addView(
+            keyValueRow(
+                getString(R.string.res_confidence_label),
+                report.confidence.name
+            )
+        )
+        tier4.addView(
+            keyValueRow(
+                getString(R.string.res_completeness_label),
+                "${report.componentScores.dataCompleteness}%"
+            )
+        )
+        explanation.alternativeExplanations.forEach { alt ->
+            tier4.addView(bodyText("• $alt", sizeSp = 12f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY))
+        }
+        contentContainer.addView(tier4)
+
+        // Tier 5: What cannot be known
+        val tier5 = createCard()
+        tier5.addView(tierLabel(getString(R.string.res_tier_unknowns)))
+        explanation.unknowns.forEach { u ->
+            tier5.addView(bodyText("• $u", sizeSp = 13f, topMarginDp = 4))
+        }
+        contentContainer.addView(tier5)
+
+        // Tier 6: Primary recommended actions
+        val tier6 = createCard()
+        tier6.addView(tierLabel(getString(R.string.res_tier_actions)))
+        explanation.recommendedActions.forEachIndexed { idx, action ->
+            tier6.addView(bodyText("${idx + 1}. ${action.title}", bold = true, topMarginDp = 8))
+            action.steps.forEach { step ->
+                tier6.addView(bodyText("   – $step", sizeSp = 13f, topMarginDp = 2))
+            }
+            tier6.addView(
+                bodyText(
+                    "   ${getString(R.string.res_expected_outcome)} ${action.expectedOutcome}",
+                    sizeSp = 12f,
+                    topMarginDp = 2,
+                    colorHex = COLOR_TEXT_SECONDARY
+                )
+            )
+        }
+        contentContainer.addView(tier6)
+
+        // Tier 7: Retest & Compare CTA + Comparison card
+        val tier7 = createCard()
+        tier7.addView(tierLabel(getString(R.string.res_tier_retest)))
+        val primaryActionCode = explanation.recommendedActions.firstOrNull()?.actionCode
+        tier7.addView(
+            primaryButton(getString(R.string.res_retest_cta)) {
+                startDiagnosis(baseline = record.session, actionTaken = primaryActionCode)
+            }.apply {
+                isEnabled = !isDiagnosing
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+        )
+        record.comparison?.let { cmp ->
+            tier7.addView(buildComparisonBox(cmp))
+        }
+        contentContainer.addView(tier7)
+
+        // Tier 8: Expandable technical detail
+        val tier8 = createCard()
+        tier8.addView(tierLabel(getString(R.string.res_tier_tech)))
+        tier8.addView(
+            secondaryButton(
+                if (techDetailsExpanded) getString(R.string.res_hide_tech) else getString(R.string.res_show_tech)
+            ) {
+                techDetailsExpanded = !techDetailsExpanded
+                renderCurrentTab()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+        )
+        if (techDetailsExpanded) {
+            tier8.addView(
+                bodyText(
+                    "sessionId=${record.session.sessionId}\nruleset=${report.rulesetVersion} | scoring=${report.scoringVersion} | fallback=${explanation.modelId}",
+                    sizeSp = 12f,
+                    topMarginDp = 8,
+                    colorHex = COLOR_TEXT_SECONDARY
+                )
+            )
+            tier8.addView(buildComponentScoresSummary(report))
+            snapshot?.metrics?.forEach { m ->
+                tier8.addView(bodyText(formatMetricOneLine(m), sizeSp = 12f, topMarginDp = 4))
+            }
+        }
+        contentContainer.addView(tier8)
+    }
+
+    private fun renderProfessionalResultView(
+        record: StoredSessionRecord,
+        report: DiagnosticReport,
+        explanation: AiExplanation
+    ) {
+        val snapshot = record.session.snapshots.lastOrNull()
+        val perf = record.session.measurements.lastOrNull()
+
+        // Metadata & JSON Export Card
+        val metaCard = createCard()
+        metaCard.addView(cardTitle(getString(R.string.pro_meta_title)))
+        metaCard.addView(statusBadge(report.overallStatus))
+        metaCard.addView(keyValueRow("Session ID", record.session.sessionId))
+        metaCard.addView(keyValueRow("Timestamp", record.session.startedAtIso))
+        metaCard.addView(keyValueRow("Transport / RAT", "${record.session.transport} / ${record.session.radioTechnology ?: "N/A"}"))
+        metaCard.addView(keyValueRow("Ruleset / Scoring", "${report.rulesetVersion} / ${report.scoringVersion}"))
+        metaCard.addView(keyValueRow("Diagnosis / Capability", "${report.diagnosisVersion} / ${record.session.capabilityProfileVersion}"))
+        metaCard.addView(keyValueRow("Confidence", report.confidence.name))
+        metaCard.addView(bodyText(explanation.headline, bold = true, topMarginDp = 8))
+
+        val proBtnRow = horizontalRow(topMarginDp = 10)
+        proBtnRow.addView(
+            primaryButton(getString(R.string.pro_copy_json)) {
+                copySessionJson(record)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        proBtnRow.addView(
+            secondaryButton(getString(R.string.res_retest_cta)) {
+                startDiagnosis(baseline = record.session, actionTaken = explanation.recommendedActions.firstOrNull()?.actionCode)
+            }.apply { isEnabled = !isDiagnosing },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        metaCard.addView(proBtnRow)
+        record.comparison?.let { cmp ->
+            metaCard.addView(buildComparisonBox(cmp))
+        }
+        contentContainer.addView(metaCard)
+
+        // Separate Component Scores Card (null -> N/A, never 0!)
+        val scoresCard = createCard()
+        scoresCard.addView(cardTitle(getString(R.string.pro_scores_title)))
+        scoresCard.addView(buildComponentScoresSummary(report))
+        contentContainer.addView(scoresCard)
+
+        // Raw MetricValue Table
+        val metricsCard = createCard()
+        metricsCard.addView(cardTitle(getString(R.string.pro_metrics_title)))
+        if (snapshot == null || snapshot.metrics.isEmpty()) {
+            metricsCard.addView(bodyText(getString(R.string.res_na), topMarginDp = 6))
+        } else {
+            snapshot.metrics.forEach { m ->
+                metricsCard.addView(buildProMetricRow(m))
+            }
+        }
+        contentContainer.addView(metricsCard)
+
+        // Performance Measurement Details
+        val perfCard = createCard()
+        perfCard.addView(cardTitle(getString(R.string.pro_perf_title)))
+        if (perf == null) {
+            perfCard.addView(bodyText(getString(R.string.res_na), topMarginDp = 6))
+        } else {
+            perfCard.addView(keyValueRow("Measurement ID", perf.measurementId))
+            perfCard.addView(keyValueRow("Endpoint / Region", "${perf.endpointId} (${perf.endpointRegion})"))
+            perfCard.addView(keyValueRow("Method Version", "${perf.testMethodVersion} (${perf.protocol})"))
+            perfCard.addView(keyValueRow("Status", perf.status.name))
+            perfCard.addView(
+                keyValueRow(
+                    "Download Goodput",
+                    perf.downloadBps?.let { String.format(Locale.US, "%.2f Mbps (%d bps)", it / 1_000_000.0, it) }
+                        ?: getString(R.string.res_na)
+                )
+            )
+            perfCard.addView(
+                keyValueRow(
+                    "Latency (RTT)",
+                    perf.latencyMs?.let { String.format(Locale.US, "%.1f ms (n=%d)", it, perf.latencySampleCount) }
+                        ?: getString(R.string.res_na)
+                )
+            )
+            perfCard.addView(
+                keyValueRow(
+                    "Jitter",
+                    perf.jitterMs?.let { String.format(Locale.US, "%.1f ms [%s]", it, perf.jitterMethod.orEmpty()) }
+                        ?: getString(R.string.res_na)
+                )
+            )
+            perfCard.addView(
+                keyValueRow(
+                    "Packet Loss",
+                    perf.packetLossRatio?.let { String.format(Locale.US, "%.1f%% [%s]", it * 100.0, perf.packetLossMethod.orEmpty()) }
+                        ?: getString(R.string.res_na)
+                )
+            )
+            perfCard.addView(
+                keyValueRow(
+                    "DNS Lookup",
+                    perf.dnsDurationMs?.let { String.format(Locale.US, "%.1f ms (%s)", it, perf.dnsResolverPath.orEmpty()) }
+                        ?: getString(R.string.res_na)
+                )
+            )
+            perfCard.addView(keyValueRow("Bytes Downloaded", "${perf.bytesDownloaded} B"))
+            perfCard.addView(keyValueRow("Quality Flags", perf.qualityFlags.joinToString(", ").ifEmpty { "NONE" }))
+        }
+        contentContainer.addView(perfCard)
+
+        // Deterministic Findings & Unknowns
+        val findingsCard = createCard()
+        findingsCard.addView(cardTitle(getString(R.string.pro_findings_title)))
+        if (report.findings.isEmpty()) {
+            findingsCard.addView(bodyText(getString(R.string.res_no_degradation), topMarginDp = 6, colorHex = COLOR_OK_TEXT))
+        } else {
+            report.findings.forEach { f ->
+                val fBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) }
+                }
+                fBox.addView(bodyText("${f.ruleId} (${f.ruleVersion}) — ${f.category.name}", bold = true, sizeSp = 13f))
+                fBox.addView(bodyText("Severity: ${f.severity} | Confidence: ${f.confidence}", sizeSp = 12f, topMarginDp = 2))
+                fBox.addView(bodyText("evidenceRefs: ${f.evidenceRefs.joinToString(", ")}", sizeSp = 12f, topMarginDp = 2, colorHex = COLOR_TEXT_SECONDARY))
+                f.limitations.forEach { lim ->
+                    fBox.addView(bodyText("Limit: $lim", sizeSp = 12f, topMarginDp = 2, colorHex = COLOR_TEXT_SECONDARY))
+                }
+                findingsCard.addView(fBox)
+            }
+        }
+        report.unknowns.forEach { u ->
+            findingsCard.addView(bodyText("Unknown: $u", sizeSp = 12f, topMarginDp = 6, colorHex = COLOR_TEXT_SECONDARY))
+        }
+        contentContainer.addView(findingsCard)
+    }
+
+    // -------------------------------------------------------------------------
+    // HISTORY TAB
+    // -------------------------------------------------------------------------
+    private fun renderHistoryTab() {
+        val headerRow = horizontalRow(topMarginDp = 0)
+        headerRow.addView(
+            sectionHeader(
+                "${getString(R.string.history_title)} (${cachedHistory.size})",
+                getString(R.string.history_subtitle)
+            ),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        if (cachedHistory.isNotEmpty()) {
+            headerRow.addView(
+                dangerButton(getString(R.string.history_delete_all)) {
+                    confirmDeleteAllHistory()
+                }
+            )
+        }
+        contentContainer.addView(headerRow)
+
+        if (cachedHistory.isEmpty()) {
+            val emptyCard = createCard()
+            emptyCard.addView(bodyText(getString(R.string.history_empty)))
+            contentContainer.addView(emptyCard)
+            return
+        }
+
+        cachedHistory.forEach { record ->
+            val card = createCard()
+            val report = record.session.report
+            val localizedHeadline = if (report != null) {
+                DeterministicFallbackExplainer.build(report, preferences.localeCode).headline
+            } else {
+                record.explanation?.headline ?: record.session.sessionId
+            }
+
+            val topRow = horizontalRow(topMarginDp = 0)
+            topRow.addView(
+                bodyText(record.session.startedAtIso.take(19).replace('T', ' '), sizeSp = 12f, colorHex = COLOR_TEXT_SECONDARY),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            if (report != null) {
+                topRow.addView(statusBadge(report.overallStatus))
+            }
+            card.addView(topRow)
+
+            card.addView(bodyText(localizedHeadline, bold = true, sizeSp = 15f, topMarginDp = 6))
+            card.addView(
+                bodyText(
+                    "${record.session.transport} • ${record.session.radioTechnology ?: "N/A"} • ${getString(R.string.res_confidence_label)} ${report?.confidence?.name ?: "N/A"}",
+                    sizeSp = 12f,
+                    topMarginDp = 4,
+                    colorHex = COLOR_TEXT_SECONDARY
+                )
+            )
+
+            val actionsRow = horizontalRow(topMarginDp = 10)
+            actionsRow.addView(
+                primaryButton(getString(R.string.history_open)) {
+                    activeRecord = record
+                    lastCancelled = false
+                    switchTab(MainTab.DIAGNOSE)
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(6) }
+            )
+            actionsRow.addView(
+                dangerButton(getString(R.string.history_delete_one)) {
+                    confirmDeleteSingleSession(record.session.sessionId)
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f)
+            )
+            card.addView(actionsRow)
+            card.setOnClickListener {
+                activeRecord = record
+                lastCancelled = false
+                switchTab(MainTab.DIAGNOSE)
+            }
+            contentContainer.addView(card)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // SETTINGS TAB
+    // -------------------------------------------------------------------------
+    private fun renderSettingsTab() {
+        contentContainer.addView(sectionHeader(getString(R.string.settings_title), null))
+
+        // 1. Simple vs Professional Mode
+        val modeCard = createCard()
+        modeCard.addView(cardTitle(getString(R.string.settings_mode_section)))
+        modeCard.addView(bodyText(getString(R.string.settings_mode_desc), sizeSp = 12f, topMarginDp = 4))
+        val modeRow = horizontalRow(topMarginDp = 10)
+        val isSimple = preferences.uiMode == UiMode.SIMPLE
+        modeRow.addView(
+            selectablePillButton(getString(R.string.mode_simple), selected = isSimple) {
+                preferences.uiMode = UiMode.SIMPLE
+                renderCurrentTab()
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        modeRow.addView(
+            selectablePillButton(getString(R.string.mode_professional), selected = !isSimple) {
+                preferences.uiMode = UiMode.PROFESSIONAL
+                renderCurrentTab()
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        modeCard.addView(modeRow)
+        contentContainer.addView(modeCard)
+
+        // 2. Language Selector (EN / UZ / RU)
+        val langCard = createCard()
+        langCard.addView(cardTitle(getString(R.string.settings_lang_section)))
+        val langRow = horizontalRow(topMarginDp = 8)
+        val currentLocale = preferences.localeCode
+        listOf(
+            LocaleCode.EN to R.string.settings_lang_en,
+            LocaleCode.UZ to R.string.settings_lang_uz,
+            LocaleCode.RU to R.string.settings_lang_ru
+        ).forEachIndexed { idx, (code, labelRes) ->
+            langRow.addView(
+                selectablePillButton(getString(labelRes), selected = currentLocale == code) {
+                    if (preferences.localeCode != code) {
+                        preferences.localeCode = code
+                        recreate()
+                    }
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < 2) marginEnd = dp(6)
+                }
+            )
+        }
+        langCard.addView(langRow)
+        contentContainer.addView(langCard)
+
+        // 3. Granular Privacy Consents (Crowd Telemetry strictly opt-in, default OFF)
+        val consentCard = createCard()
+        consentCard.addView(cardTitle(getString(R.string.settings_consent_section)))
+        consentCard.addView(bodyText(getString(R.string.settings_consent_desc), sizeSp = 12f, topMarginDp = 4))
+
+        preferences.getAllConsents().forEach { record ->
+            consentCard.addView(buildConsentItemView(record))
+        }
+
+        consentCard.addView(
+            dangerButton(getString(R.string.settings_withdraw_all)) {
+                preferences.withdrawAllOptional()
+                renderCurrentTab()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+            }
+        )
+        contentContainer.addView(consentCard)
+
+        // 4. Optional Permissions Review
+        val permCard = createCard()
+        permCard.addView(cardTitle(getString(R.string.settings_permissions_section)))
+        val hasPhone = networkCollector.hasReadPhoneStatePermission()
+        val hasLoc = networkCollector.hasFineLocationPermission()
+        permCard.addView(keyValueRow("READ_PHONE_STATE", if (hasPhone) "GRANTED" else "NOT_GRANTED"))
+        permCard.addView(keyValueRow("ACCESS_FINE_LOCATION", if (hasLoc) "GRANTED" else "NOT_GRANTED"))
+        permCard.addView(
+            secondaryButton(getString(R.string.settings_permissions_btn)) {
+                preferences.permissionEducationDismissed = false
+                requestOptionalRadioPermissions()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+            }
+        )
+        contentContainer.addView(permCard)
+    }
+
+    private fun buildConsentItemView(record: ConsentRecord): View {
+        val (titleRes, descRes) = when (record.purpose) {
+            ConsentPurpose.LOCAL_DIAGNOSTICS -> R.string.consent_local_title to R.string.consent_local_desc
+            ConsentPurpose.CLOUD_HISTORY_SYNC -> R.string.consent_cloud_title to R.string.consent_cloud_desc
+            ConsentPurpose.AI_EXTERNAL_EXPLANATION -> R.string.consent_ai_title to R.string.consent_ai_desc
+            ConsentPurpose.CROWD_TELEMETRY -> R.string.consent_crowd_title to R.string.consent_crowd_desc
+            ConsentPurpose.OPTIONAL_ANALYTICS -> R.string.consent_analytics_title to R.string.consent_analytics_desc
+        }
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+
+        val row = horizontalRow(topMarginDp = 0)
+        row.addView(
+            bodyText(getString(titleRes), bold = true, sizeSp = 14f),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val toggle = SwitchCompat(this).apply {
+            isChecked = record.granted
+            contentDescription = getString(titleRes)
+            setOnCheckedChangeListener { _, isChecked ->
+                preferences.updateConsent(record.purpose, isChecked)
+                renderCurrentTab()
+            }
+        }
+        row.addView(toggle)
+        box.addView(row)
+
+        box.addView(bodyText(getString(descRes), sizeSp = 12f, topMarginDp = 4))
+        val meta = buildString {
+            append("${getString(R.string.consent_meta_policy)} ${record.policyVersion}")
+            append(" • ${getString(R.string.consent_meta_recorded)} ${record.recordedAtIso.take(19)}")
+            if (record.withdrawnAtIso != null) {
+                append("\n${getString(R.string.consent_meta_withdrawn)} ${record.withdrawnAtIso!!.take(19)}")
+            }
+        }
+        box.addView(bodyText(meta, sizeSp = 11f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY))
+        return box
+    }
+
+    // -------------------------------------------------------------------------
+    // ACTIONS & COROUTINE EXECUTION
+    // -------------------------------------------------------------------------
+    private fun startDiagnosis(
+        baseline: ai.signalboost.domain.DiagnosticSession?,
+        actionTaken: ai.signalboost.contracts.ActionCode? = null
+    ) {
+        if (isDiagnosing) return
+        isDiagnosing = true
+        lastCancelled = false
+        currentStep = ProbeStep.COLLECTING_RADIO
+        renderCurrentTab()
+
+        activeJob = activityScope.launch {
+            try {
+                val record = orchestrator.runDiagnosis(
+                    locale = preferences.localeCode,
+                    baselineSession = baseline,
+                    actionTaken = actionTaken,
+                    onStep = { step ->
+                        runOnUiThread {
+                            currentStep = step
+                            if (currentTab == MainTab.DIAGNOSE) renderCurrentTab()
+                        }
+                    }
+                )
+                val history = historyRepository.list(limit = 50)
+                runOnUiThread {
+                    isDiagnosing = false
+                    currentStep = ProbeStep.IDLE
+                    activeRecord = record
+                    cachedHistory = history
+                    renderCurrentTab()
+                }
+            } catch (_: CancellationException) {
+                runOnUiThread {
+                    isDiagnosing = false
+                    currentStep = ProbeStep.IDLE
+                    lastCancelled = true
+                    renderCurrentTab()
+                }
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    isDiagnosing = false
+                    currentStep = ProbeStep.IDLE
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Diagnostic error: ${t.javaClass.simpleName}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    renderCurrentTab()
+                }
+            }
+        }
+    }
+
+    private fun cancelActiveDiagnosis() {
+        activeJob?.cancel()
+        activeJob = null
+        isDiagnosing = false
+        currentStep = ProbeStep.IDLE
+        lastCancelled = true
+        renderCurrentTab()
+    }
+
+    private fun loadHistoryAsync(renderOnDone: Boolean = false) {
+        activityScope.launch {
+            val list = historyRepository.list(limit = 50)
+            runOnUiThread {
+                cachedHistory = list
+                if (activeRecord == null && list.isNotEmpty()) {
+                    activeRecord = list.first()
+                }
+                if (renderOnDone || currentTab == MainTab.HISTORY) {
+                    renderCurrentTab()
+                }
+            }
+        }
+    }
+
+    private fun confirmDeleteSingleSession(sessionId: String) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.history_confirm_delete_one_title))
+            .setMessage(getString(R.string.history_confirm_delete_one_msg))
+            .setPositiveButton(getString(R.string.dialog_confirm)) { _, _ ->
+                activityScope.launch {
+                    historyRepository.deleteById(sessionId)
+                    val updated = historyRepository.list(limit = 50)
+                    runOnUiThread {
+                        if (activeRecord?.session?.sessionId == sessionId) {
+                            activeRecord = updated.firstOrNull()
+                        }
+                        cachedHistory = updated
+                        renderCurrentTab()
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.dialog_cancel), null)
+            .show()
+    }
+
+    private fun confirmDeleteAllHistory() {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.history_confirm_delete_all_title))
+            .setMessage(getString(R.string.history_confirm_delete_all_msg))
+            .setPositiveButton(getString(R.string.dialog_confirm)) { _, _ ->
+                activityScope.launch {
+                    historyRepository.deleteAll()
+                    runOnUiThread {
+                        cachedHistory = emptyList()
+                        activeRecord = null
+                        renderCurrentTab()
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.dialog_cancel), null)
+            .show()
+    }
+
+    private fun requestOptionalRadioPermissions() {
+        val permsToRequest = buildList {
+            if (!networkCollector.hasReadPhoneStatePermission()) add(Manifest.permission.READ_PHONE_STATE)
+            if (!networkCollector.hasFineLocationPermission()) add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        if (permsToRequest.isNotEmpty()) {
+            ActivityCompat.requestPermissions(
+                this,
+                permsToRequest.toTypedArray(),
+                REQ_OPTIONAL_RADIO_PERMS
+            )
+        } else {
+            renderCurrentTab()
+        }
+    }
+
+    private fun copySessionJson(record: StoredSessionRecord) {
+        val rawJson = prettyJson.encodeToString(record)
+        val safeJson = PiiRedactor.redact(rawJson)
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("SignalBoost Session", safeJson))
+        Toast.makeText(this, getString(R.string.pro_json_copied), Toast.LENGTH_SHORT).show()
+    }
+
+    // -------------------------------------------------------------------------
+    // UI COMPONENT HELPERS
+    // -------------------------------------------------------------------------
+    private fun buildComponentScoresSummary(report: DiagnosticReport): View {
+        val scores = report.componentScores
+        val na = getString(R.string.res_na)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        }
+        // Strictly render null component scores as N/A (never 0)
+        box.addView(keyValueRow(getString(R.string.pro_score_radio), scores.radioQuality?.let { "$it / 100" } ?: na))
+        box.addView(keyValueRow(getString(R.string.pro_score_internet), scores.internetPerformance?.let { "$it / 100" } ?: na))
+        box.addView(keyValueRow(getString(R.string.pro_score_stability), scores.stability?.let { "$it / 100" } ?: na))
+        box.addView(keyValueRow(getString(R.string.pro_score_dns), scores.dnsReachability?.let { "$it / 100" } ?: na))
+        box.addView(keyValueRow(getString(R.string.pro_score_completeness), "${scores.dataCompleteness}%"))
+        return box
+    }
+
+    private fun buildComparisonBox(cmp: RetestComparison): View {
+        val bgHex = when (cmp.outcome) {
+            ComparisonOutcome.IMPROVED -> COLOR_OK_BG
+            ComparisonOutcome.DEGRADED -> COLOR_BAD_BG
+            else -> COLOR_INFO_BG
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = roundedRect(bgHex, COLOR_BORDER, 8)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        val na = getString(R.string.res_na)
+        box.addView(cardTitle(getString(R.string.cmp_title)))
+        box.addView(keyValueRow(getString(R.string.cmp_outcome_label), cmp.outcome.name))
+        box.addView(keyValueRow(getString(R.string.cmp_comparability_label), cmp.methodComparability.name))
+        box.addView(
+            keyValueRow(
+                getString(R.string.cmp_download_delta),
+                cmp.downloadDeltaPct?.let { String.format(Locale.US, "%+.1f%%", it) } ?: na
+            )
+        )
+        box.addView(
+            keyValueRow(
+                getString(R.string.cmp_latency_delta),
+                cmp.latencyDeltaMs?.let { String.format(Locale.US, "%+.1f ms", it) } ?: na
+            )
+        )
+        box.addView(
+            keyValueRow(
+                getString(R.string.cmp_signal_delta),
+                cmp.rsrpDeltaDbm?.let { String.format(Locale.US, "%+.1f dBm", it) } ?: na
+            )
+        )
+        if (cmp.differences.isNotEmpty()) {
+            box.addView(bodyText(getString(R.string.cmp_differences_label), bold = true, sizeSp = 12f, topMarginDp = 6))
+            cmp.differences.forEach { diff ->
+                box.addView(bodyText("• $diff", sizeSp = 12f, topMarginDp = 2))
+            }
+        }
+        return box
+    }
+
+    private fun buildProMetricRow(m: MetricValue): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        }
+        val header = horizontalRow(topMarginDp = 0)
+        header.addView(
+            bodyText(m.code, bold = true, sizeSp = 13f),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        header.addView(availabilityBadge(m.availability))
+        row.addView(header)
+
+        val valueText = when {
+            m.numericValue != null -> "${m.numericValue} ${m.unit.orEmpty()}".trim()
+            m.rawValue != null && m.availability == AvailabilityStatus.AVAILABLE -> m.rawValue!!
+            else -> "${m.availability.name}: ${m.limitationReason ?: "Unavailable"}"
+        }
+        row.addView(bodyText("Value: $valueText", sizeSp = 13f, topMarginDp = 3))
+        row.addView(
+            bodyText(
+                "Source: ${m.source} | Flags: ${m.quality.joinToString(", ").ifEmpty { "NONE" }}",
+                sizeSp = 11f,
+                topMarginDp = 2,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+        return row
+    }
+
+    private fun formatMetricOneLine(m: MetricValue): String {
+        val v = when {
+            m.numericValue != null -> "${m.numericValue} ${m.unit.orEmpty()}".trim()
+            m.rawValue != null && m.availability == AvailabilityStatus.AVAILABLE -> m.rawValue!!
+            else -> m.availability.name
+        }
+        return "• ${m.code}: $v [${m.source}]"
+    }
+
+    private fun stepLabel(step: ProbeStep): String = when (step) {
+        ProbeStep.IDLE -> getString(R.string.step_idle)
+        ProbeStep.COLLECTING_RADIO -> getString(R.string.step_collecting_radio)
+        ProbeStep.MEASURING_DNS -> getString(R.string.step_dns)
+        ProbeStep.MEASURING_LATENCY -> getString(R.string.step_latency)
+        ProbeStep.MEASURING_THROUGHPUT -> getString(R.string.step_throughput)
+        ProbeStep.EVALUATING_RULES -> getString(R.string.step_evaluating)
+    }
+
+    private fun formatTriStateBool(v: Boolean?): String = when (v) {
+        true -> getString(R.string.home_yes)
+        false -> getString(R.string.home_no)
+        null -> getString(R.string.home_unknown)
+    }
+
+    private fun sectionHeader(title: String, subtitle: String?): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        box.addView(bodyText(title, sizeSp = 20f, bold = true))
+        if (!subtitle.isNullOrBlank()) {
+            box.addView(bodyText(subtitle, sizeSp = 13f, topMarginDp = 2, colorHex = COLOR_TEXT_SECONDARY))
+        }
+        return box
+    }
+
+    private fun createCard(fillColor: String = COLOR_CARD, strokeColor: String = COLOR_BORDER): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundedRect(fillColor, strokeColor, 10)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+
+    private fun cardTitle(text: String, colorHex: String = COLOR_TEXT_PRIMARY): TextView =
+        bodyText(text, sizeSp = 16f, bold = true, colorHex = colorHex)
+
+    private fun tierLabel(text: String): TextView =
+        bodyText(text, sizeSp = 12f, bold = true, colorHex = COLOR_PRIMARY)
+
+    private fun bodyText(
+        text: String,
+        sizeSp: Float = 14f,
+        bold: Boolean = false,
+        topMarginDp: Int = 0,
+        colorHex: String = COLOR_TEXT_PRIMARY
+    ): TextView = TextView(this).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextColor(Color.parseColor(colorHex))
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        if (topMarginDp > 0) {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(topMarginDp) }
+        }
+    }
+
+    private fun keyValueRow(label: String, value: String): View {
+        val row = horizontalRow(topMarginDp = 6)
+        row.addView(
+            bodyText(label, sizeSp = 13f, colorHex = COLOR_TEXT_SECONDARY),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(
+            bodyText(value, sizeSp = 13f, bold = true).apply { gravity = Gravity.END },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f)
+        )
+        return row
+    }
+
+    private fun horizontalRow(topMarginDp: Int): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(topMarginDp) }
+    }
+
+    private fun statusBadge(status: OverallStatus): TextView {
+        val (bg, fg) = when (status) {
+            OverallStatus.GOOD -> COLOR_OK_BG to COLOR_OK_TEXT
+            OverallStatus.DEGRADED, OverallStatus.PARTIAL -> COLOR_WARN_BG to COLOR_WARN_TEXT
+            OverallStatus.POOR -> COLOR_BAD_BG to COLOR_BAD_TEXT
+            OverallStatus.INSUFFICIENT_EVIDENCE -> COLOR_INFO_BG to COLOR_INFO_TEXT
+        }
+        return pillLabel(status.name, bg, fg)
+    }
+
+    private fun availabilityBadge(status: AvailabilityStatus): TextView {
+        val (bg, fg) = when (status) {
+            AvailabilityStatus.AVAILABLE -> COLOR_OK_BG to COLOR_OK_TEXT
+            AvailabilityStatus.PERMISSION_REQUIRED, AvailabilityStatus.TEMPORARILY_UNAVAILABLE ->
+                COLOR_WARN_BG to COLOR_WARN_TEXT
+            AvailabilityStatus.OS_RESTRICTED, AvailabilityStatus.DEVICE_UNSUPPORTED ->
+                COLOR_BAD_BG to COLOR_BAD_TEXT
+            AvailabilityStatus.NOT_APPLICABLE -> COLOR_INFO_BG to COLOR_INFO_TEXT
+        }
+        return pillLabel(status.name, bg, fg)
+    }
+
+    private fun pillLabel(text: String, bgHex: String, fgHex: String): TextView = TextView(this).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        setTextColor(Color.parseColor(fgHex))
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(dp(8), dp(3), dp(8), dp(3))
+        background = roundedRect(bgHex, fgHex, 12)
+    }
+
+    private fun primaryButton(label: String, onClick: () -> Unit): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        typeface = Typeface.DEFAULT_BOLD
+        background = roundedRect(COLOR_PRIMARY, COLOR_PRIMARY, 8)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        setOnClickListener { onClick() }
+    }
+
+    private fun secondaryButton(label: String, onClick: () -> Unit): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        background = roundedRect("#E2E8F0", COLOR_BORDER, 8)
+        setPadding(dp(10), dp(9), dp(10), dp(9))
+        setOnClickListener { onClick() }
+    }
+
+    private fun dangerButton(label: String, onClick: () -> Unit): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        typeface = Typeface.DEFAULT_BOLD
+        background = roundedRect(COLOR_DANGER, COLOR_DANGER, 8)
+        setPadding(dp(10), dp(9), dp(10), dp(9))
+        setOnClickListener { onClick() }
+    }
+
+    private fun selectablePillButton(label: String, selected: Boolean, onClick: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_PRIMARY))
+            typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            background = roundedRect(
+                fillColor = if (selected) COLOR_ACCENT else "#E2E8F0",
+                strokeColor = if (selected) COLOR_PRIMARY else COLOR_BORDER,
+                radiusDp = 8
+            )
+            setPadding(dp(8), dp(9), dp(8), dp(9))
+            setOnClickListener { onClick() }
+        }
+
+    private fun roundedRect(fillColor: String, strokeColor: String, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(Color.parseColor(fillColor))
+            setStroke(dp(1), Color.parseColor(strokeColor))
+        }
+
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+}

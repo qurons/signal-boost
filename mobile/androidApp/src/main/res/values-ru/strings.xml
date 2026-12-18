@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SignalBoost AI</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Главная</string>
+    <string name="nav_diagnose">Диагностика</string>
+    <string name="nav_history">История</string>
+    <string name="nav_settings">Настройки</string>
+
+    <!-- Home Tab -->
+    <string name="home_title">Обзор подключения</string>
+    <string name="home_subtitle">Измеряйте параметры радиосигнала и интернета с честным указанием ограничений.</string>
+    <string name="home_connection_card_title">Текущая сеть</string>
+    <string name="home_transport_label">Транспорт</string>
+    <string name="home_radio_tech_label">Радиотехнология</string>
+    <string name="home_validated_label">Интернет подтверждён</string>
+    <string name="home_captive_label">Captive Portal</string>
+    <string name="home_yes">Да</string>
+    <string name="home_no">Нет</string>
+    <string name="home_unknown">Неизвестно</string>
+    <string name="home_refresh">Обновить статус</string>
+    <string name="home_diagnose_cta">Запустить диагностику</string>
+
+    <!-- Capability Card -->
+    <string name="home_capabilities_title">Возможности диагностики устройства</string>
+    <string name="home_capabilities_note">Недоступные метрики никогда не заменяются на 0.</string>
+
+    <!-- Onboarding / Permission Education -->
+    <string name="perm_card_title">Необязательные разрешения радио</string>
+    <string name="perm_card_body">Android требует необязательные разрешения на состояние телефона и точную геолокацию для чтения параметров сотового сигнала (RSRP, RSRQ, SINR). Все данные остаются на устройстве без вашего явного согласия. Базовые тесты скорости и задержки интернета работают и без этих разрешений.</string>
+    <string name="perm_grant_cta">Выдать необязательные разрешения</string>
+    <string name="perm_not_now">Не сейчас</string>
+    <string name="perm_all_granted">Необязательные разрешения радио выданы.</string>
+
+    <!-- Diagnose Tab -->
+    <string name="diag_title">Быстрая диагностика сети</string>
+    <string name="diag_disclosure_title">Перед запуском (Оценка трафика)</string>
+    <string name="diag_disclosure_body">Тест измеряет время ответа DNS, задержку HTTPS, джиттер и ограниченную загрузку объёмом примерно 2–5 МБ по текущему подключению. Вы можете отменить тест в любой момент.</string>
+    <string name="diag_start_cta">Начать диагностику</string>
+    <string name="diag_cancel_cta">Отменить тест</string>
+    <string name="diag_running_label">Идёт измерение</string>
+    <string name="diag_cancelled_msg">Диагностика отменена пользователем. Неполные метрики не использованы для определения причины.</string>
+    <string name="diag_empty_state">Запустите быструю диагностику, чтобы оценить качество сигнала, скорость интернета и получить рекомендации.</string>
+
+    <!-- Probe Steps -->
+    <string name="step_idle">Готово к диагностике</string>
+    <string name="step_collecting_radio">1/5 Сбор состояния подключения и радиометрик…</string>
+    <string name="step_dns">2/5 Измерение времени ответа DNS…</string>
+    <string name="step_latency">3/5 Измерение задержки HTTPS и джиттера…</string>
+    <string name="step_throughput">4/5 Измерение скорости загрузки…</string>
+    <string name="step_evaluating">5/5 Выполнение детерминированных правил…</string>
+
+    <!-- Mode Labels -->
+    <string name="mode_simple">Простой режим</string>
+    <string name="mode_professional">Профессиональный режим</string>
+    <string name="mode_switch_to_pro">В Проф. режим</string>
+    <string name="mode_switch_to_simple">В Простой режим</string>
+
+    <!-- Result 8-Tier Hierarchy -->
+    <string name="res_tier_status">1. Статус подключения</string>
+    <string name="res_tier_measured">2. Что было измерено</string>
+    <string name="res_tier_evidence">3. На что указывают данные</string>
+    <string name="res_tier_confidence">4. Уверенность и полнота данных</string>
+    <string name="res_tier_unknowns">5. Что нельзя определить точно</string>
+    <string name="res_tier_actions">6. Рекомендуемые шаги</string>
+    <string name="res_tier_retest">7. Повторный тест и сравнение</string>
+    <string name="res_tier_tech">8. Технические детали</string>
+    <string name="res_show_tech">Показать технические детали</string>
+    <string name="res_hide_tech">Скрыть технические детали</string>
+    <string name="res_retest_cta">Повторить и сравнить</string>
+    <string name="res_no_degradation">Правила деградации не сработали для измеренных показателей.</string>
+    <string name="res_expected_outcome">Ожидаемый результат:</string>
+    <string name="res_confidence_label">Уверенность:</string>
+    <string name="res_completeness_label">Полнота данных:</string>
+    <string name="res_na">Н/Д</string>
+
+    <!-- Comparison Card -->
+    <string name="cmp_title">Сравнение До / После</string>
+    <string name="cmp_outcome_label">Итог</string>
+    <string name="cmp_comparability_label">Сопоставимость метода</string>
+    <string name="cmp_download_delta">Изменение загрузки</string>
+    <string name="cmp_latency_delta">Изменение задержки</string>
+    <string name="cmp_signal_delta">Изменение сигнала</string>
+    <string name="cmp_differences_label">Различия условий</string>
+
+    <!-- Professional Mode -->
+    <string name="pro_meta_title">Метаданные сессии и правил</string>
+    <string name="pro_scores_title">Раздельные оценки компонентов (Null = Н/Д)</string>
+    <string name="pro_score_radio">Качество радио</string>
+    <string name="pro_score_internet">Производительность интернета</string>
+    <string name="pro_score_stability">Стабильность</string>
+    <string name="pro_score_dns">DNS и доступность</string>
+    <string name="pro_score_completeness">Полнота данных</string>
+    <string name="pro_metrics_title">Сырые значения метрик</string>
+    <string name="pro_perf_title">Детали измерения производительности</string>
+    <string name="pro_findings_title">Детерминированные выводы и ссылки</string>
+    <string name="pro_copy_json">Копировать JSON</string>
+    <string name="pro_json_copied">JSON диагностической сессии скопирован в буфер обмена.</string>
+
+    <!-- History Tab -->
+    <string name="history_title">Офлайн-история сессий</string>
+    <string name="history_subtitle">Хранится локально на устройстве (sessions.json).</string>
+    <string name="history_empty">Сохранённых сессий пока нет. Запустите первую диагностику, чтобы увидеть результаты.</string>
+    <string name="history_delete_one">Удалить</string>
+    <string name="history_delete_all">Удалить всё</string>
+    <string name="history_open">Открыть</string>
+    <string name="history_confirm_delete_one_title">Удалить сессию?</string>
+    <string name="history_confirm_delete_one_msg">Выбранная сессия будет удалена из локального хранилища устройства.</string>
+    <string name="history_confirm_delete_all_title">Удалить всю историю?</string>
+    <string name="history_confirm_delete_all_msg">Все локально сохранённые диагностические сессии будут безвозвратно удалены.</string>
+    <string name="dialog_confirm">Удалить</string>
+    <string name="dialog_cancel">Отмена</string>
+
+    <!-- Settings Tab -->
+    <string name="settings_title">Настройки и приватность</string>
+    <string name="settings_mode_section">Режим отображения</string>
+    <string name="settings_mode_desc">Простой режим показывает понятные выводы. Профессиональный режим раскрывает сырые метрики, статусы доступности и версии правил.</string>
+    <string name="settings_lang_section">Язык</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_uz">O\'zbekcha</string>
+    <string name="settings_lang_ru">Русский</string>
+    <string name="settings_consent_section">Раздельные согласия приватности</string>
+    <string name="settings_consent_desc">Каждая цель управляется отдельно. Крауд-телеметрия и внешний ИИ по умолчанию ВЫКЛЮЧЕНЫ.</string>
+    <string name="settings_withdraw_all">Отозвать все необязательные согласия</string>
+    <string name="settings_permissions_section">Разрешения устройства</string>
+    <string name="settings_permissions_btn">Проверить необязательные разрешения радио</string>
+
+    <!-- Consent Titles & Descriptions -->
+    <string name="consent_local_title">Локальная диагностика на устройстве</string>
+    <string name="consent_local_desc">Выполнение детерминированной диагностики и локальное хранение истории на этом устройстве.</string>
+    <string name="consent_cloud_title">Облачная синхронизация истории (Необязательно)</string>
+    <string name="consent_cloud_desc">По умолчанию ВЫКЛ. Синхронизация истории диагностики с аккаунтом при явном включении.</string>
+    <string name="consent_ai_title">Внешнее ИИ-объяснение (Необязательно)</string>
+    <string name="consent_ai_desc">По умолчанию ВЫКЛ. Отправка обезличенных сводок для облачной формулировки. Офлайн-объяснения работают всегда и без этого.</string>
+    <string name="consent_crowd_title">Анонимная крауд-телеметрия (Добровольно)</string>
+    <string name="consent_crowd_desc">По умолчанию ВЫКЛ. Передача обезличенных агрегированных данных покрытия только при явном согласии.</string>
+    <string name="consent_analytics_title">Необязательная аналитика приложения</string>
+    <string name="consent_analytics_desc">По умолчанию ВЫКЛ. Передача обезличенных данных о стабильности приложения.</string>
+    <string name="consent_meta_policy">Политика:</string>
+    <string name="consent_meta_recorded">Обновлено:</string>
+    <string name="consent_meta_withdrawn">Отозвано:</string>
+</resources>

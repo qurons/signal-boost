@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SignalBoost AI</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_diagnose">Diagnose</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home Tab -->
+    <string name="home_title">Connection Overview</string>
+    <string name="home_subtitle">Measure radio and internet behavior with transparent limits.</string>
+    <string name="home_connection_card_title">Current Network</string>
+    <string name="home_transport_label">Transport</string>
+    <string name="home_radio_tech_label">Radio Technology</string>
+    <string name="home_validated_label">Internet Validated</string>
+    <string name="home_captive_label">Captive Portal</string>
+    <string name="home_yes">Yes</string>
+    <string name="home_no">No</string>
+    <string name="home_unknown">Unknown</string>
+    <string name="home_refresh">Refresh Status</string>
+    <string name="home_diagnose_cta">Diagnose Now</string>
+
+    <!-- Capability Card -->
+    <string name="home_capabilities_title">Device Diagnostic Capabilities</string>
+    <string name="home_capabilities_note">Unavailable metrics are never replaced with 0.</string>
+
+    <!-- Onboarding / Permission Education -->
+    <string name="perm_card_title">Optional Radio Permissions</string>
+    <string name="perm_card_body">Android requires optional Phone State and Fine Location permissions to read cellular radio power and quality metrics (RSRP, RSRQ, SINR). All diagnostic data stays on this device unless you explicitly opt in. Core internet speed and latency tests still work without these permissions.</string>
+    <string name="perm_grant_cta">Grant Optional Permissions</string>
+    <string name="perm_not_now">Not now</string>
+    <string name="perm_all_granted">Optional radio permissions are granted.</string>
+
+    <!-- Diagnose Tab -->
+    <string name="diag_title">Quick Network Diagnosis</string>
+    <string name="diag_disclosure_title">Before You Start (Data Estimate)</string>
+    <string name="diag_disclosure_body">This test measures DNS lookup, HTTPS response time, jitter, and a capped download sample using approximately 2–5 MB of data on your active connection. You can cancel at any time.</string>
+    <string name="diag_start_cta">Start Diagnosis</string>
+    <string name="diag_cancel_cta">Cancel Test</string>
+    <string name="diag_running_label">Test in progress</string>
+    <string name="diag_cancelled_msg">Diagnosis was cancelled by user. Partial metrics were not attributed to a root cause.</string>
+    <string name="diag_empty_state">Run a quick diagnosis to inspect signal quality, internet performance, and actionable next steps.</string>
+
+    <!-- Probe Steps -->
+    <string name="step_idle">Ready to run diagnosis</string>
+    <string name="step_collecting_radio">1/5 Collecting OS connectivity and radio snapshot…</string>
+    <string name="step_dns">2/5 Measuring DNS resolution latency…</string>
+    <string name="step_latency">3/5 Measuring HTTPS response time and jitter…</string>
+    <string name="step_throughput">4/5 Measuring bounded download goodput…</string>
+    <string name="step_evaluating">5/5 Running deterministic diagnostic rules…</string>
+
+    <!-- Mode Labels -->
+    <string name="mode_simple">Simple Mode</string>
+    <string name="mode_professional">Professional Mode</string>
+    <string name="mode_switch_to_pro">Switch to Pro</string>
+    <string name="mode_switch_to_simple">Switch to Simple</string>
+
+    <!-- Result 8-Tier Hierarchy -->
+    <string name="res_tier_status">1. Status Summary</string>
+    <string name="res_tier_measured">2. What Was Measured</string>
+    <string name="res_tier_evidence">3. What the Evidence Suggests</string>
+    <string name="res_tier_confidence">4. Confidence &amp; Data Completeness</string>
+    <string name="res_tier_unknowns">5. What Cannot Be Known</string>
+    <string name="res_tier_actions">6. Recommended Next Steps</string>
+    <string name="res_tier_retest">7. Retest &amp; Compare</string>
+    <string name="res_tier_tech">8. Technical Details</string>
+    <string name="res_show_tech">Show Technical Details</string>
+    <string name="res_hide_tech">Hide Technical Details</string>
+    <string name="res_retest_cta">Retest &amp; Compare</string>
+    <string name="res_no_degradation">No degradation rules triggered for observed metrics.</string>
+    <string name="res_expected_outcome">Expected outcome:</string>
+    <string name="res_confidence_label">Confidence:</string>
+    <string name="res_completeness_label">Data completeness:</string>
+    <string name="res_na">N/A</string>
+
+    <!-- Comparison Card -->
+    <string name="cmp_title">Before / After Comparison</string>
+    <string name="cmp_outcome_label">Outcome</string>
+    <string name="cmp_comparability_label">Method Comparability</string>
+    <string name="cmp_download_delta">Download Delta</string>
+    <string name="cmp_latency_delta">Latency Delta</string>
+    <string name="cmp_signal_delta">Signal Delta</string>
+    <string name="cmp_differences_label">Method Differences</string>
+
+    <!-- Professional Mode -->
+    <string name="pro_meta_title">Session &amp; Ruleset Metadata</string>
+    <string name="pro_scores_title">Separate Component Scores (Null = N/A)</string>
+    <string name="pro_score_radio">Radio Quality</string>
+    <string name="pro_score_internet">Internet Performance</string>
+    <string name="pro_score_stability">Stability</string>
+    <string name="pro_score_dns">DNS &amp; Reachability</string>
+    <string name="pro_score_completeness">Data Completeness</string>
+    <string name="pro_metrics_title">Raw Metric Values</string>
+    <string name="pro_perf_title">Performance Measurement Details</string>
+    <string name="pro_findings_title">Deterministic Findings &amp; Evidence Refs</string>
+    <string name="pro_copy_json">Copy JSON Export</string>
+    <string name="pro_json_copied">Diagnostic session JSON copied to clipboard.</string>
+
+    <!-- History Tab -->
+    <string name="history_title">Offline Session History</string>
+    <string name="history_subtitle">Stored locally on this device (sessions.json).</string>
+    <string name="history_empty">No diagnostic sessions saved yet. Run your first diagnosis to see results here.</string>
+    <string name="history_delete_one">Delete</string>
+    <string name="history_delete_all">Delete All</string>
+    <string name="history_open">Inspect</string>
+    <string name="history_confirm_delete_one_title">Delete Session?</string>
+    <string name="history_confirm_delete_one_msg">This removes the selected session from local device storage.</string>
+    <string name="history_confirm_delete_all_title">Delete All History?</string>
+    <string name="history_confirm_delete_all_msg">All locally stored diagnostic sessions will be permanently deleted.</string>
+    <string name="dialog_confirm">Delete</string>
+    <string name="dialog_cancel">Cancel</string>
+
+    <!-- Settings Tab -->
+    <string name="settings_title">Settings &amp; Privacy</string>
+    <string name="settings_mode_section">Display Mode</string>
+    <string name="settings_mode_desc">Simple Mode shows plain-language summaries. Professional Mode exposes raw metrics, availability statuses, and ruleset details.</string>
+    <string name="settings_lang_section">Language</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_uz">O\'zbekcha</string>
+    <string name="settings_lang_ru">Русский</string>
+    <string name="settings_consent_section">Granular Privacy Consents</string>
+    <string name="settings_consent_desc">Each purpose is controlled independently. Crowd telemetry and external AI are strictly opt-in and default OFF.</string>
+    <string name="settings_withdraw_all">Withdraw All Optional Consents</string>
+    <string name="settings_permissions_section">Device Permissions</string>
+    <string name="settings_permissions_btn">Review Optional Radio Permissions</string>
+
+    <!-- Consent Titles & Descriptions -->
+    <string name="consent_local_title">Local On-Device Diagnostics</string>
+    <string name="consent_local_desc">Run deterministic diagnostics and store session history locally on this device.</string>
+    <string name="consent_cloud_title">Cloud History Sync (Optional)</string>
+    <string name="consent_cloud_desc">Default OFF. Sync your diagnostic history to your account when cloud sync is enabled.</string>
+    <string name="consent_ai_title">External AI Explanation (Optional)</string>
+    <string name="consent_ai_desc">Default OFF. Send redacted diagnostic summaries for optional cloud AI phrasing. Offline deterministic explanations always work without this.</string>
+    <string name="consent_crowd_title">Anonymous Crowd Telemetry (Opt-In)</string>
+    <string name="consent_crowd_desc">Default OFF. Contribute coarse, de-identified coverage aggregates only if you explicitly enable this toggle.</string>
+    <string name="consent_analytics_title">Optional Product Analytics</string>
+    <string name="consent_analytics_desc">Default OFF. Share non-identifying app stability and feature usage diagnostics.</string>
+    <string name="consent_meta_policy">Policy:</string>
+    <string name="consent_meta_recorded">Updated:</string>
+    <string name="consent_meta_withdrawn">Withdrawn:</string>
+</resources>

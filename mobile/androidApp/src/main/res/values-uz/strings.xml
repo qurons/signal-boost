@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SignalBoost AI</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Bosh sahifa</string>
+    <string name="nav_diagnose">Diagnostika</string>
+    <string name="nav_history">Tarix</string>
+    <string name="nav_settings">Sozlamalar</string>
+
+    <!-- Home Tab -->
+    <string name="home_title">Ulanish holati</string>
+    <string name="home_subtitle">Radio va internet ko\'rsatkichlarini aniq cheklovlar bilan o\'lchang.</string>
+    <string name="home_connection_card_title">Joriy tarmoq</string>
+    <string name="home_transport_label">Transport</string>
+    <string name="home_radio_tech_label">Radio texnologiya</string>
+    <string name="home_validated_label">Internet tasdiqlangan</string>
+    <string name="home_captive_label">Captive Portal</string>
+    <string name="home_yes">Ha</string>
+    <string name="home_no">Yo\'q</string>
+    <string name="home_unknown">Noma\'lum</string>
+    <string name="home_refresh">Holatni yangilash</string>
+    <string name="home_diagnose_cta">Hozir diagnostika qilish</string>
+
+    <!-- Capability Card -->
+    <string name="home_capabilities_title">Qurilma diagnostika imkoniyatlari</string>
+    <string name="home_capabilities_note">Mavjud bo\'lmagan metrikalar hech qachon 0 bilan almashtirilmaydi.</string>
+
+    <!-- Onboarding / Permission Education -->
+    <string name="perm_card_title">Ixtiyoriy radio ruxsatnomalari</string>
+    <string name="perm_card_body">Android mobil radio kuchi va sifati (RSRP, RSRQ, SINR) ko\'rsatkichlarini o\'qish uchun ixtiyoriy Telefon holati va Aniq joylashuv ruxsatlarini talab qiladi. Siz ruxsat bermaguningizcha barcha ma\'lumotlar faqat qurilmada qoladi. Asosiy internet tezligi va kechikish testlari bu ruxsatlarsiz ham ishlaydi.</string>
+    <string name="perm_grant_cta">Ixtiyoriy ruxsatlarni berish</string>
+    <string name="perm_not_now">Hozir emas</string>
+    <string name="perm_all_granted">Ixtiyoriy radio ruxsatnomalari berilgan.</string>
+
+    <!-- Diagnose Tab -->
+    <string name="diag_title">Tezkor tarmoq diagnostikasi</string>
+    <string name="diag_disclosure_title">Boshlashdan oldin (Trafik taxmini)</string>
+    <string name="diag_disclosure_body">Ushbu test faol ulanishda taxminan 2–5 MB trafik sarflab, DNS javob vaqti, HTTPS kechikishi, jitter va cheklangan yuklab olish tezligini o\'lchaydi. Istalgan vaqtda bekor qilishingiz mumkin.</string>
+    <string name="diag_start_cta">Diagnostikani boshlash</string>
+    <string name="diag_cancel_cta">Testni bekor qilish</string>
+    <string name="diag_running_label">Test bajarilmoqda</string>
+    <string name="diag_cancelled_msg">Diagnostika foydalanuvchi tomonidan bekor qilindi. To\'liq bo\'lmagan ko\'rsatkichlar asosiy sababga bog\'lanmadi.</string>
+    <string name="diag_empty_state">Signal sifati, internet tezligi va amaliy tavsiyalarni ko\'rish uchun tezkor diagnostikani boshlang.</string>
+
+    <!-- Probe Steps -->
+    <string name="step_idle">Diagnostika uchun tayyor</string>
+    <string name="step_collecting_radio">1/5 OS ulanish va radio ma\'lumotlari yig\'ilmoqda…</string>
+    <string name="step_dns">2/5 DNS javob vaqti o\'lchanmoqda…</string>
+    <string name="step_latency">3/5 HTTPS kechikishi va jitter o\'lchanmoqda…</string>
+    <string name="step_throughput">4/5 Yuklab olish tezligi o\'lchanmoqda…</string>
+    <string name="step_evaluating">5/5 Deterministik diagnostika qoidalari ishlamoqda…</string>
+
+    <!-- Mode Labels -->
+    <string name="mode_simple">Oddiy rejim</string>
+    <string name="mode_professional">Professional rejim</string>
+    <string name="mode_switch_to_pro">Pro rejimga o\'tish</string>
+    <string name="mode_switch_to_simple">Oddiy rejimga o\'tish</string>
+
+    <!-- Result 8-Tier Hierarchy -->
+    <string name="res_tier_status">1. Umumiy holat</string>
+    <string name="res_tier_measured">2. Nima o\'lchandi</string>
+    <string name="res_tier_evidence">3. Dalillar nimani ko\'rsatmoqda</string>
+    <string name="res_tier_confidence">4. Ishonchlilik va ma\'lumot to\'liqligi</string>
+    <string name="res_tier_unknowns">5. Nimani aniq bilib bo\'lmaydi</string>
+    <string name="res_tier_actions">6. Tavsiya etilgan qadamlar</string>
+    <string name="res_tier_retest">7. Qayta test va solishtirish</string>
+    <string name="res_tier_tech">8. Texnik tafsilotlar</string>
+    <string name="res_show_tech">Texnik tafsilotlarni ko\'rsatish</string>
+    <string name="res_hide_tech">Texnik tafsilotlarni yashirish</string>
+    <string name="res_retest_cta">Qayta test va solishtirish</string>
+    <string name="res_no_degradation">O\'lchangan ko\'rsatkichlarda yomonlashuv qoidalari ishga tushmadi.</string>
+    <string name="res_expected_outcome">Kutilayotgan natija:</string>
+    <string name="res_confidence_label">Ishonchlilik:</string>
+    <string name="res_completeness_label">Ma\'lumot to\'liqligi:</string>
+    <string name="res_na">N/A</string>
+
+    <!-- Comparison Card -->
+    <string name="cmp_title">Oldin / Keyin solishtirish</string>
+    <string name="cmp_outcome_label">Natija</string>
+    <string name="cmp_comparability_label">Usul solishtirilishi</string>
+    <string name="cmp_download_delta">Yuklab olish farqi</string>
+    <string name="cmp_latency_delta">Kechikish farqi</string>
+    <string name="cmp_signal_delta">Signal farqi</string>
+    <string name="cmp_differences_label">Usul farqlari</string>
+
+    <!-- Professional Mode -->
+    <string name="pro_meta_title">Sessiya va qoidalar metama\'lumoti</string>
+    <string name="pro_scores_title">Alohida komponent ballari (Null = N/A)</string>
+    <string name="pro_score_radio">Radio sifati</string>
+    <string name="pro_score_internet">Internet unumdorligi</string>
+    <string name="pro_score_stability">Barqarorlik</string>
+    <string name="pro_score_dns">DNS va ulanish</string>
+    <string name="pro_score_completeness">Ma\'lumot to\'liqligi</string>
+    <string name="pro_metrics_title">Xom metrika qiymatlari</string>
+    <string name="pro_perf_title">Unumdorlik o\'lchovi tafsilotlari</string>
+    <string name="pro_findings_title">Deterministik xulosalar va dalillar</string>
+    <string name="pro_copy_json">JSON eksportini nusxalash</string>
+    <string name="pro_json_copied">Diagnostika sessiyasi JSON buferga nusxalandi.</string>
+
+    <!-- History Tab -->
+    <string name="history_title">Oflayn sessiyalar tarixi</string>
+    <string name="history_subtitle">Ushbu qurilmada mahalliy saqlanadi (sessions.json).</string>
+    <string name="history_empty">Hali diagnostika sessiyalari saqlanmagan. Natijalarni ko\'rish uchun birinchi testni boshlang.</string>
+    <string name="history_delete_one">O\'chirish</string>
+    <string name="history_delete_all">Barchasini o\'chirish</string>
+    <string name="history_open">Ko\'rish</string>
+    <string name="history_confirm_delete_one_title">Sessiya o\'chirilsinmi?</string>
+    <string name="history_confirm_delete_one_msg">Tanlangan sessiya mahalliy qurilma xotirasidan o\'chiriladi.</string>
+    <string name="history_confirm_delete_all_title">Barcha tarix o\'chirilsinmi?</string>
+    <string name="history_confirm_delete_all_msg">Mahalliy saqlangan barcha diagnostika sessiyalari butunlay o\'chiriladi.</string>
+    <string name="dialog_confirm">O\'chirish</string>
+    <string name="dialog_cancel">Bekor qilish</string>
+
+    <!-- Settings Tab -->
+    <string name="settings_title">Sozlamalar va maxfiylik</string>
+    <string name="settings_mode_section">Ko\'rsatish rejimi</string>
+    <string name="settings_mode_desc">Oddiy rejim tushunarli xulosalarni ko\'rsatadi. Professional rejim xom metrikalar, mavjudlik holati va qoidalar tafsilotlarini ochadi.</string>
+    <string name="settings_lang_section">Til</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_uz">O\'zbekcha</string>
+    <string name="settings_lang_ru">Русский</string>
+    <string name="settings_consent_section">Alohida maxfiylik roziliklari</string>
+    <string name="settings_consent_desc">Har bir maqsad alohida boshqariladi. Ommaviy telemetriya va tashqi AI standart holatda O\'CHIQ.</string>
+    <string name="settings_withdraw_all">Barcha ixtiyoriy roziliklarni bekor qilish</string>
+    <string name="settings_permissions_section">Qurilma ruxsatnomalari</string>
+    <string name="settings_permissions_btn">Ixtiyoriy radio ruxsatlarini ko\'rish</string>
+
+    <!-- Consent Titles & Descriptions -->
+    <string name="consent_local_title">Qurilmada mahalliy diagnostika</string>
+    <string name="consent_local_desc">Deterministik diagnostikani bajarish va sessiya tarixini ushbu qurilmada saqlash.</string>
+    <string name="consent_cloud_title">Bulutli tarix sinxronizatsiyasi (Ixtiyoriy)</string>
+    <string name="consent_cloud_desc">Standart holatda O\'CHIQ. Bulutli sinxronizatsiya yoqilganda tarixni hisobingizga saqlash.</string>
+    <string name="consent_ai_title">Tashqi AI tushuntirish (Ixtiyoriy)</string>
+    <string name="consent_ai_desc">Standart holatda O\'CHIQ. Shaxsiy ma\'lumotlardan tozalangan xulosani bulutli AI ga yuborish. Oflayn deterministik tushuntirishlar busiz ham doim ishlaydi.</string>
+    <string name="consent_crowd_title">Anonim ommaviy telemetriya (Ixtiyoriy)</string>
+    <string name="consent_crowd_desc">Standart holatda O\'CHIQ. Faqat siz aniq yoqqaningizda shaxssizlantirilgan umumiy qamrov ko\'rsatkichlarini ulashish.</string>
+    <string name="consent_analytics_title">Ixtiyoriy ilova tahlili</string>
+    <string name="consent_analytics_desc">Standart holatda O\'CHIQ. Shaxsni aniqlamaydigan barqarorlik va foydalanish statistikasini ulashish.</string>
+    <string name="consent_meta_policy">Siyosat:</string>
+    <string name="consent_meta_recorded">Yangilangan:</string>
+    <string name="consent_meta_withdrawn">Bekor qilingan:</string>
+</resources>
