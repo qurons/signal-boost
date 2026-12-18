@@ -1,0 +1,22 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: signalboost-backend
+
+signalboost:
+  api:
+    version: "1.0.0"
+    min-supported-app-version: "0.1.0"
+  ai:
+    enabled: ${SIGNALBOOST_AI_ENABLED:true}
+    provider: gemini
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model-id: ${GEMINI_MODEL_ID:gemini-2.5-flash}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      timeout-ms: ${GEMINI_TIMEOUT_MS:8000}
+      prompt-version: "prompt-1.0.0"
+  crowd:
+    upload-enabled: false
