@@ -1,0 +1,261 @@
+name: SignalBoost AI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts-and-security-guard:
+    name: Contracts & Security Policy Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: python -m pip install --no-cache-dir pyyaml
+
+      - name: Validate OpenAPI, AI Schema, Golden Dataset, and SQL Schema contracts
+        run: |
+          python - <<'PY'
+          import json
+          import pathlib
+          import re
+          import sys
+          import yaml
+
+          # 1. OpenAPI 3.1 contract: valid YAML + exactly 16 HTTP operations
+          openapi_path = pathlib.Path("backend/openapi/openapi.yaml")
+          assert openapi_path.is_file(), f"Missing {openapi_path}"
+          spec = yaml.safe_load(openapi_path.read_text(encoding="utf-8"))
+          assert isinstance(spec, dict), "OpenAPI document must be a YAML mapping"
+          assert str(spec.get("openapi", "")).startswith("3.1"), (
+              f"Expected OpenAPI 3.1.x, got {spec.get('openapi')!r}"
+          )
+          http_methods = {"get", "post", "put", "patch", "delete", "options", "head", "trace"}
+          operations = []
+          for path_key, path_item in (spec.get("paths") or {}).items():
+              if not isinstance(path_item, dict):
+                  continue
+              for method, op in path_item.items():
+                  if method.lower() in http_methods:
+                      op_id = op.get("operationId") if isinstance(op, dict) else None
+                      assert op_id, f"Missing operationId for {method.upper()} {path_key}"
+                      operations.append((method.upper(), path_key, op_id))
+          assert len(operations) == 16, (
+              f"Expected 16 OpenAPI operations, found {len(operations)}: {operations}"
+          )
+          assert len({op[2] for op in operations}) == 16, "Duplicate operationId found in OpenAPI spec"
+          print(f"[OK] OpenAPI validated: {len(operations)} unique operations")
+
+          # 2. AI Output JSON Schema v1.0
+          ai_schema_path = pathlib.Path("docs/contracts/AI_OUTPUT_SCHEMA_V1.json")
+          assert ai_schema_path.is_file(), f"Missing {ai_schema_path}"
+          ai_schema = json.loads(ai_schema_path.read_text(encoding="utf-8"))
+          assert ai_schema.get("type") == "object", "AI schema root must be object"
+          assert ai_schema.get("additionalProperties") is False, (
+              "AI schema must enforce additionalProperties: false"
+          )
+          schema_ver = ai_schema.get("properties", {}).get("schemaVersion", {}).get("const")
+          assert schema_ver == "1.0", f"Expected AI schemaVersion const '1.0', got {schema_ver!r}"
+          required_fields = set(ai_schema.get("required") or [])
+          expected_required = {
+              "schemaVersion",
+              "headline",
+              "plainLanguageSummary",
+              "likelyCauses",
+              "evidenceRefs",
+              "alternativeExplanations",
+              "unknowns",
+              "recommendedActions",
+              "retestRecommended",
+          }
+          missing_req = expected_required - required_fields
+          assert not missing_req, f"AI schema missing required fields: {missing_req}"
+          print("[OK] AI_OUTPUT_SCHEMA_V1.json validated")
+
+          # 3. Golden Dataset v1: valid JSON + 12 cases
+          golden_path = pathlib.Path("docs/contracts/GOLDEN_DATASET_V1.json")
+          assert golden_path.is_file(), f"Missing {golden_path}"
+          golden = json.loads(golden_path.read_text(encoding="utf-8"))
+          cases = golden.get("cases")
+          assert isinstance(cases, list) and len(cases) == 12, (
+              f"Expected 12 golden dataset cases, found {len(cases) if isinstance(cases, list) else 'invalid'}"
+          )
+          case_ids = [c.get("caseId") for c in cases]
+          assert len(set(case_ids)) == 12, f"Duplicate caseId in GOLDEN_DATASET_V1.json: {case_ids}"
+          for c in cases:
+              for key in ("caseId", "scenario", "inputs", "expectedCategories", "expectedConfidence", "allowedEvidenceRefs", "expectedActionCodes"):
+                  assert key in c, f"Golden case {c.get('caseId')} missing key {key}"
+          print(f"[OK] GOLDEN_DATASET_V1.json validated: {len(cases)} cases")
+
+          # 4. PostgreSQL V1 Initial Schema: 10 tables
+          sql_path = pathlib.Path("backend/db/schema/V1__initial_schema.sql")
+          assert sql_path.is_file(), f"Missing {sql_path}"
+          sql_text = sql_path.read_text(encoding="utf-8")
+          tables = re.findall(r"^\s*CREATE\s+TABLE\s+([a-zA-Z_][a-zA-Z0-9_]*)", sql_text, flags=re.IGNORECASE | re.MULTILINE)
+          assert len(tables) == 10, f"Expected 10 tables in V1__initial_schema.sql, found {len(tables)}: {tables}"
+          print(f"[OK] V1__initial_schema.sql validated: {len(tables)} tables ({', '.join(tables)})")
+          PY
+
+      - name: Enforce Android permission and secret policy guards (NFR-SEC-002)
+        run: |
+          python - <<'PY'
+          import pathlib
+          import re
+          import subprocess
+          import sys
+          import xml.etree.ElementTree as ET
+
+          failures = []
+
+          # Policy Guard 1: Zero ACCESS_BACKGROUND_LOCATION in any AndroidManifest.xml
+          # Uses XML parsing so explanatory comments documenting the exclusion do not false-positive.
+          manifest_files = sorted(pathlib.Path(".").rglob("AndroidManifest.xml"))
+          for manifest in manifest_files:
+              if "build" in manifest.parts:
+                  continue
+              try:
+                  tree = ET.parse(manifest)
+              except ET.ParseError as exc:
+                  failures.append(f"Invalid XML in {manifest}: {exc}")
+                  continue
+              for elem in tree.getroot().iter():
+                  for attr_val in elem.attrib.values():
+                      if "ACCESS_BACKGROUND_LOCATION" in attr_val:
+                          failures.append(
+                              f"Forbidden permission ACCESS_BACKGROUND_LOCATION declared in {manifest} (<{elem.tag}>)"
+                          )
+          print(f"[OK] Scanned {len(manifest_files)} AndroidManifest.xml file(s) for ACCESS_BACKGROUND_LOCATION")
+
+          # Policy Guard 2: Zero hardcoded AIza / sk- API keys in tracked source files (NFR-SEC-002)
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          secret_pattern = re.compile(
+              r"(?<![A-Za-z0-9_])(?:AIza[0-9A-Za-z_-]{8,}|sk-(?:proj-|live-|test-)?[0-9A-Za-z_-]{12,})"
+          )
+          excluded_prefixes = ("docs/", "SignalDoc/", ".github/workflows/")
+          scanned_count = 0
+          for rel_path in tracked:
+              if rel_path.startswith(excluded_prefixes) or rel_path.endswith(".md"):
+                  continue
+              file_path = pathlib.Path(rel_path)
+              if not file_path.is_file():
+                  continue
+              try:
+                  content = file_path.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              scanned_count += 1
+              for lineno, line in enumerate(content.splitlines(), start=1):
+                  if secret_pattern.search(line):
+                      failures.append(
+                          f"Potential hardcoded API key detected in {rel_path}:{lineno} (NFR-SEC-002)"
+                      )
+          print(f"[OK] Scanned {scanned_count} tracked source/config file(s) for hardcoded secrets")
+
+          if failures:
+              for msg in failures:
+                  print(f"[FAIL] {msg}", file=sys.stderr)
+              sys.exit(1)
+          PY
+
+  jvm-shared-backend-measurement:
+    name: JVM Shared, Backend & Measurement Tests
+    needs: contracts-and-security-guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.5.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+
+      - name: Run shared, backend, and measurement test suites
+        run: >
+          gradle --no-daemon --stacktrace
+          :shared:consent:test
+          :shared:diagnostics:test
+          :backend:test
+          :mobile:measurement:test
+
+      - name: Upload JVM test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-test-reports
+          path: |
+            shared/**/build/reports/tests/
+            backend/build/reports/tests/
+            mobile/measurement/build/reports/tests/
+          if-no-files-found: ignore
+
+  android-build-and-test:
+    name: Android App & Capability Probe Build/Test
+    needs: contracts-and-security-guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 36 platform and build-tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 9.5.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+
+      - name: Run Android app unit tests and assemble debug APK
+        run: >
+          gradle --no-daemon --stacktrace
+          :mobile:androidApp:testDebugUnitTest
+          :mobile:androidApp:assembleDebug
+
+      - name: Run Phase 0 Android Capability Probe spike tests
+        run: >
+          gradle -p spikes/android-capability-probe --no-daemon --stacktrace
+          :contracts:test
+          :app:testDebugUnitTest
+
+      - name: Upload Android test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: |
+            mobile/androidApp/build/reports/tests/
+            spikes/android-capability-probe/**/build/reports/tests/
+          if-no-files-found: ignore
