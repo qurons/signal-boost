@@ -42,6 +42,7 @@
     <string name="diag_running_label">Test in progress</string>
     <string name="diag_cancelled_msg">Diagnosis was cancelled by user. Partial metrics were not attributed to a root cause.</string>
     <string name="diag_empty_state">Run a quick diagnosis to inspect signal quality, internet performance, and actionable next steps.</string>
+    <string name="diag_complete_a11y">Diagnosis complete. Results are shown below.</string>
 
     <!-- Probe Steps -->
     <string name="step_idle">Ready to run diagnosis</string>

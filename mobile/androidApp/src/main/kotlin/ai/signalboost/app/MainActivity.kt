@@ -491,8 +491,12 @@ class MainActivity : AppCompatActivity() {
         if (isDiagnosing) {
             val progCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = "#F59E0B")
             progCard.addView(cardTitle(getString(R.string.diag_running_label), colorHex = COLOR_WARN_TEXT))
-            progCard.addView(bodyText(stepLabel(currentStep), bold = true, topMarginDp = 6, colorHex = COLOR_WARN_TEXT))
+            val stepTv = bodyText(stepLabel(currentStep), bold = true, topMarginDp = 6, colorHex = COLOR_WARN_TEXT)
+            progCard.addView(stepTv)
             contentContainer.addView(progCard)
+            // NFR-ACC-001: re-rendered views emit no accessibility events on their own,
+            // so announce the current step transition to screen readers explicitly.
+            stepTv.announceForAccessibility(stepLabel(currentStep))
         } else if (lastCancelled) {
             val cancelCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = "#F59E0B")
             cancelCard.addView(bodyText(getString(R.string.diag_cancelled_msg), colorHex = COLOR_WARN_TEXT, bold = true))
@@ -1181,6 +1185,8 @@ class MainActivity : AppCompatActivity() {
                     activeRecord = record
                     cachedHistory = history
                     renderCurrentTab()
+                    // NFR-ACC-001: notify screen-reader users that results are ready.
+                    contentContainer.announceForAccessibility(getString(R.string.diag_complete_a11y))
                 }
             } catch (_: CancellationException) {
                 runOnUiThread {

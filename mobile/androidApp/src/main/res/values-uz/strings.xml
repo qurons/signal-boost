@@ -42,6 +42,7 @@
     <string name="diag_running_label">Test bajarilmoqda</string>
     <string name="diag_cancelled_msg">Diagnostika foydalanuvchi tomonidan bekor qilindi. To\'liq bo\'lmagan ko\'rsatkichlar asosiy sababga bog\'lanmadi.</string>
     <string name="diag_empty_state">Signal sifati, internet tezligi va amaliy tavsiyalarni ko\'rish uchun tezkor diagnostikani boshlang.</string>
+    <string name="diag_complete_a11y">Diagnostika yakunlandi. Natijalar quyida ko\'rsatilgan.</string>
 
     <!-- Probe Steps -->
     <string name="step_idle">Diagnostika uchun tayyor</string>

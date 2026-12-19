@@ -42,6 +42,7 @@
     <string name="diag_running_label">Идёт измерение</string>
     <string name="diag_cancelled_msg">Диагностика отменена пользователем. Неполные метрики не использованы для определения причины.</string>
     <string name="diag_empty_state">Запустите быструю диагностику, чтобы оценить качество сигнала, скорость интернета и получить рекомендации.</string>
+    <string name="diag_complete_a11y">Диагностика завершена. Результаты показаны ниже.</string>
 
     <!-- Probe Steps -->
     <string name="step_idle">Готово к диагностике</string>
