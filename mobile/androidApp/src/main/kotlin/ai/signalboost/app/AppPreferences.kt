@@ -32,6 +32,8 @@ class AppPreferences(context: Context) {
         private const val KEY_LOCALE = "locale_tag"
         private const val KEY_PERM_EDU_DISMISSED = "perm_edu_dismissed"
         private const val KEY_CONSENTS_JSON = "consents_json"
+        private const val KEY_BACKEND_BASE_URL = "backend_base_url"
+        private const val KEY_CLOUD_AI_ENABLED = "cloud_ai_enabled"
     }
 
     private val prefs: SharedPreferences =
@@ -60,6 +62,22 @@ class AppPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_PERM_EDU_DISMISSED, value).apply()
         }
 
+    var backendBaseUrl: String
+        get() = prefs.getString(KEY_BACKEND_BASE_URL, "").orEmpty().trim()
+        set(value) {
+            prefs.edit().putString(KEY_BACKEND_BASE_URL, value.trim().trimEnd('/')).apply()
+        }
+
+    var cloudAiEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CLOUD_AI_ENABLED, false) &&
+            consentMachine.isGranted(ConsentPurpose.AI_EXTERNAL_EXPLANATION)
+        set(value) {
+            val allowed = value && consentMachine.isGranted(ConsentPurpose.AI_EXTERNAL_EXPLANATION)
+            prefs.edit().putBoolean(KEY_CLOUD_AI_ENABLED, allowed).apply()
+        }
+
+    fun consentStateMachine(): ConsentStateMachine = consentMachine
+
     fun getAllConsents(): List<ConsentRecord> = consentMachine.getAll()
 
     fun isConsentGranted(purpose: ConsentPurpose): Boolean = consentMachine.isGranted(purpose)
@@ -75,6 +93,9 @@ class AppPreferences(context: Context) {
             policyVersion = POLICY_VERSION,
             timestampIso = timestampIso
         )
+        if (purpose == ConsentPurpose.AI_EXTERNAL_EXPLANATION && !granted) {
+            prefs.edit().putBoolean(KEY_CLOUD_AI_ENABLED, false).apply()
+        }
         persistConsents()
         return updated
     }
@@ -84,6 +105,7 @@ class AppPreferences(context: Context) {
             policyVersion = POLICY_VERSION,
             timestampIso = timestampIso
         )
+        prefs.edit().putBoolean(KEY_CLOUD_AI_ENABLED, false).apply()
         persistConsents()
         return updated
     }

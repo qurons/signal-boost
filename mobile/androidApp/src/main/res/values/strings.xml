@@ -36,7 +36,7 @@
     <!-- Diagnose Tab -->
     <string name="diag_title">Quick Network Diagnosis</string>
     <string name="diag_disclosure_title">Before You Start (Data Estimate)</string>
-    <string name="diag_disclosure_body">This test measures DNS lookup, HTTPS response time, jitter, and a capped download sample using approximately 2–5 MB of data on your active connection. You can cancel at any time.</string>
+    <string name="diag_disclosure_body">This test measures DNS lookup, RTT/jitter, and bounded download + upload samples on your active connection. See exact estimated data range below. You can cancel at any time.</string>
     <string name="diag_start_cta">Start Diagnosis</string>
     <string name="diag_cancel_cta">Cancel Test</string>
     <string name="diag_running_label">Test in progress</string>
@@ -45,11 +45,12 @@
 
     <!-- Probe Steps -->
     <string name="step_idle">Ready to run diagnosis</string>
-    <string name="step_collecting_radio">1/5 Collecting OS connectivity and radio snapshot…</string>
-    <string name="step_dns">2/5 Measuring DNS resolution latency…</string>
-    <string name="step_latency">3/5 Measuring HTTPS response time and jitter…</string>
-    <string name="step_throughput">4/5 Measuring bounded download goodput…</string>
-    <string name="step_evaluating">5/5 Running deterministic diagnostic rules…</string>
+    <string name="step_collecting_radio">1/6 Collecting OS connectivity and radio snapshot…</string>
+    <string name="step_dns">2/6 Measuring DNS resolution latency…</string>
+    <string name="step_latency">3/6 Measuring endpoint RTT and jitter…</string>
+    <string name="step_throughput">4/6 Measuring bounded download goodput…</string>
+    <string name="step_upload">5/6 Measuring bounded upload goodput…</string>
+    <string name="step_evaluating">6/6 Running deterministic diagnostic rules…</string>
 
     <!-- Mode Labels -->
     <string name="mode_simple">Simple Mode</string>
@@ -140,4 +141,42 @@
     <string name="consent_meta_policy">Policy:</string>
     <string name="consent_meta_recorded">Updated:</string>
     <string name="consent_meta_withdrawn">Withdrawn:</string>
+
+    <!-- Foreground Live Monitor -->
+    <string name="live_monitor_title">Foreground Live Monitor (60s Cap)</string>
+    <string name="live_monitor_desc">Samples OS signal and transport every 2 seconds while this screen stays open. Automatically stops after 60 seconds or when you leave the app (zero background polling).</string>
+    <string name="live_monitor_start">Start Live Monitor (60s)</string>
+    <string name="live_monitor_stop">Stop Monitor</string>
+    <string name="live_monitor_idle">Stopped • Cap: 60s • Interval: ≥2s</string>
+    <string name="live_monitor_running_fmt">Active • Remaining: %1$ds / %2$ds • Samples: %3$d</string>
+    <string name="live_monitor_capped_fmt">Auto-stopped at 60s cap • Samples collected: %1$d</string>
+
+    <!-- Secondary Endpoint Retest & Explanation Source -->
+    <string name="res_retest_same_cta">Retest Same Network</string>
+    <string name="res_retest_second_endpoint_cta">Retest on Secondary Endpoint</string>
+    <string name="res_source_cloud_ai">Cloud AI (Validated)</string>
+    <string name="res_source_offline_det">Offline Deterministic</string>
+
+    <!-- Personal Local Baseline -->
+    <string name="baseline_card_title">Personal Local Baseline</string>
+    <string name="baseline_need_more_fmt">Need 3+ tests on %1$s for a personal baseline (saved: %2$d/%3$d). Computed locally without uploading location.</string>
+    <string name="baseline_samples_fmt">Based on %1$d local %2$s sessions (on-device only, no location uploaded)</string>
+    <string name="baseline_median_dl">Baseline Median Download</string>
+    <string name="baseline_median_rtt">Baseline Median RTT</string>
+    <string name="baseline_median_signal">Baseline Median Signal</string>
+    <string name="baseline_status_above">ABOVE BASELINE</string>
+    <string name="baseline_status_near">NEAR BASELINE</string>
+    <string name="baseline_status_below">BELOW BASELINE</string>
+
+    <!-- Optional Backend & Cloud AI Settings -->
+    <string name="settings_cloud_section">Optional Backend &amp; Cloud AI</string>
+    <string name="settings_backend_url_label">Backend Base URL (optional, e.g. http://10.0.2.2:8080)</string>
+    <string name="settings_backend_url_hint">http://10.0.2.2:8080</string>
+    <string name="settings_backend_save">Save URL</string>
+    <string name="settings_backend_clear">Clear</string>
+    <string name="settings_backend_saved">Backend URL updated.</string>
+    <string name="settings_backend_invalid">URL must start with http:// or https:// (or leave blank to disable).</string>
+    <string name="settings_cloud_ai_toggle">Use Cloud AI Explanation (requires AI consent)</string>
+    <string name="settings_cloud_ai_note">Calls optional backend only when External AI consent is ON and Backend URL is set. Automatically falls back to offline deterministic explanation if offline or unavailable.</string>
+    <string name="settings_cloud_ai_need_consent">Enable External AI Explanation consent above first.</string>
 </resources>

@@ -3,11 +3,13 @@ package ai.signalboost.app
 import ai.signalboost.ai.AiExplanation
 import ai.signalboost.ai.AiValidationStatus
 import ai.signalboost.ai.PiiRedactor
+import ai.signalboost.app.platform.AndroidKeystoreTokenStore
 import ai.signalboost.app.platform.AndroidNetworkCollector
+import ai.signalboost.app.platform.MeasurementEngineRunner
 import ai.signalboost.app.platform.ProbeStep
-import ai.signalboost.app.platform.QuickLocalPerformanceProbe
 import ai.signalboost.consent.ConsentPurpose
 import ai.signalboost.consent.ConsentRecord
+import ai.signalboost.contracts.ActionCode
 import ai.signalboost.contracts.AvailabilityStatus
 import ai.signalboost.contracts.LocaleCode
 import ai.signalboost.contracts.MetricValue
@@ -18,6 +20,7 @@ import ai.signalboost.domain.DiagnosticReport
 import ai.signalboost.domain.RetestComparison
 import ai.signalboost.history.FileJsonHistoryRepository
 import ai.signalboost.history.StoredSessionRecord
+import ai.signalboost.measurement.MeasurementConfig
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -27,11 +30,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -82,7 +87,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var preferences: AppPreferences
     private lateinit var networkCollector: AndroidNetworkCollector
     private lateinit var historyRepository: FileJsonHistoryRepository
+    private lateinit var tokenStore: AndroidKeystoreTokenStore
     private lateinit var orchestrator: DeviceDiagnosticOrchestrator
+    private lateinit var liveMonitor: LiveMonitorController
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prettyJson = Json { prettyPrint = true; ignoreUnknownKeys = true }
@@ -96,6 +103,11 @@ class MainActivity : AppCompatActivity() {
 
     private var activeRecord: StoredSessionRecord? = null
     private var cachedHistory: List<StoredSessionRecord> = emptyList()
+    private var liveMonitorState: LiveMonitorState = LiveMonitorState()
+
+    private var liveStatusText: TextView? = null
+    private var liveSnapshotText: TextView? = null
+    private var liveToggleBtn: Button? = null
 
     private lateinit var contentContainer: LinearLayout
     private lateinit var navButtons: Map<MainTab, Button>
@@ -116,12 +128,23 @@ class MainActivity : AppCompatActivity() {
         preferences = AppPreferences(this)
         networkCollector = AndroidNetworkCollector(this)
         historyRepository = FileJsonHistoryRepository(File(filesDir, "sessions.json"))
+        tokenStore = AndroidKeystoreTokenStore(this)
+        val probeRunner = MeasurementEngineRunner(
+            transportProvider = { networkCollector.currentTransport() },
+            backendBaseUrlProvider = { preferences.backendBaseUrl },
+            config = MeasurementConfig.LIGHTWEIGHT
+        )
         orchestrator = DeviceDiagnosticOrchestrator(
             networkCollector = networkCollector,
-            probeRunner = QuickLocalPerformanceProbe(
-                transportProvider = { networkCollector.currentTransport() }
-            ),
-            historyRepository = historyRepository
+            probeRunner = probeRunner,
+            historyRepository = historyRepository,
+            consentStateMachine = preferences.consentStateMachine(),
+            tokenStore = tokenStore,
+            backendBaseUrlProvider = { preferences.backendBaseUrl },
+            cloudAiEnabledProvider = { preferences.cloudAiEnabled }
+        )
+        liveMonitor = LiveMonitorController(
+            snapshotProvider = { networkCollector.collectSnapshot(sessionId = "live-monitor") }
         )
 
         if (savedInstanceState != null) {
@@ -143,8 +166,18 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean(STATE_TECH_EXPANDED, techDetailsExpanded)
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (::liveMonitor.isInitialized && liveMonitor.isRunning) {
+            liveMonitor.stop()
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        if (::liveMonitor.isInitialized) {
+            liveMonitor.stop()
+        }
         activeJob?.cancel()
         activityScope.cancel()
     }
@@ -252,6 +285,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderCurrentTab() {
+        liveStatusText = null
+        liveSnapshotText = null
+        liveToggleBtn = null
         contentContainer.removeAllViews()
         when (currentTab) {
             MainTab.HOME -> renderHomeTab()
@@ -309,6 +345,9 @@ class MainActivity : AppCompatActivity() {
         )
         connCard.addView(btnRow)
         contentContainer.addView(connCard)
+
+        // 1b. Foreground Live Monitor Card (strict 60s cap, auto-stops in onStop)
+        contentContainer.addView(buildLiveMonitorCard())
 
         // 2. Onboarding / Permission Education Card (shown before OS prompt)
         val needsOptionalPerms = !capabilities.hasFineLocationPermission || !capabilities.hasReadPhoneStatePermission
@@ -476,24 +515,32 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Always render deterministic explanation in the currently selected locale
-        val explanation = DeterministicFallbackExplainer.build(
-            report = report,
-            locale = preferences.localeCode,
-            status = record.explanation?.validationStatus ?: AiValidationStatus.FALLBACK_OFFLINE
-        )
+        val storedExp = record.explanation
+        val isCloudValidated = storedExp != null &&
+            !storedExp.fallbackUsed &&
+            storedExp.validationStatus == AiValidationStatus.VALID
+        val explanation = if (isCloudValidated) {
+            storedExp!!
+        } else {
+            DeterministicFallbackExplainer.build(
+                report = report,
+                locale = preferences.localeCode,
+                status = storedExp?.validationStatus ?: AiValidationStatus.FALLBACK_OFFLINE
+            )
+        }
 
         if (preferences.uiMode == UiMode.SIMPLE) {
-            renderSimpleResultView(record, report, explanation)
+            renderSimpleResultView(record, report, explanation, isCloudValidated)
         } else {
-            renderProfessionalResultView(record, report, explanation)
+            renderProfessionalResultView(record, report, explanation, isCloudValidated)
         }
     }
 
     private fun renderSimpleResultView(
         record: StoredSessionRecord,
         report: DiagnosticReport,
-        explanation: AiExplanation
+        explanation: AiExplanation,
+        isCloudValidated: Boolean
     ) {
         val snapshot = record.session.snapshots.lastOrNull()
         val perf = record.session.measurements.lastOrNull()
@@ -503,9 +550,14 @@ class MainActivity : AppCompatActivity() {
         tier1.addView(tierLabel(getString(R.string.res_tier_status)))
         val statusRow = horizontalRow(topMarginDp = 6)
         statusRow.addView(statusBadge(report.overallStatus))
+        val sourceLabel = if (isCloudValidated) {
+            getString(R.string.res_source_cloud_ai)
+        } else {
+            getString(R.string.res_source_offline_det)
+        }
         statusRow.addView(
             bodyText(
-                "  ${getString(R.string.mode_simple)}",
+                "  ${getString(R.string.mode_simple)} • $sourceLabel",
                 sizeSp = 12f,
                 colorHex = COLOR_TEXT_SECONDARY
             )
@@ -531,14 +583,20 @@ class MainActivity : AppCompatActivity() {
         }
         val dlText = perf?.downloadBps?.let { String.format(Locale.US, "%.2f Mbps", it / 1_000_000.0) }
             ?: getString(R.string.res_na)
+        val ulText = perf?.uploadBps?.let { String.format(Locale.US, "%.2f Mbps", it / 1_000_000.0) }
+            ?: getString(R.string.res_na)
         val latText = perf?.latencyMs?.let { String.format(Locale.US, "%.0f ms", it) }
             ?: getString(R.string.res_na)
         val dnsText = perf?.dnsDurationMs?.let { String.format(Locale.US, "%.0f ms", it) }
             ?: getString(R.string.res_na)
         tier2.addView(keyValueRow("Download", dlText))
+        tier2.addView(keyValueRow("Upload", ulText))
         tier2.addView(keyValueRow("Latency (RTT)", latText))
         tier2.addView(keyValueRow("DNS", dnsText))
         contentContainer.addView(tier2)
+
+        // Personal Local Baseline comparison card (MVP P1 / D4)
+        contentContainer.addView(buildPersonalBaselineCard(record))
 
         // Tier 3: What the evidence suggests (top 3 findings)
         val tier3 = createCard()
@@ -607,19 +665,38 @@ class MainActivity : AppCompatActivity() {
         }
         contentContainer.addView(tier6)
 
-        // Tier 7: Retest & Compare CTA + Comparison card
+        // Tier 7: Retest & Compare CTA + Secondary Endpoint Retest + Comparison card
         val tier7 = createCard()
         tier7.addView(tierLabel(getString(R.string.res_tier_retest)))
         val primaryActionCode = explanation.recommendedActions.firstOrNull()?.actionCode
         tier7.addView(
-            primaryButton(getString(R.string.res_retest_cta)) {
-                startDiagnosis(baseline = record.session, actionTaken = primaryActionCode)
+            primaryButton(getString(R.string.res_retest_same_cta)) {
+                startDiagnosis(
+                    baseline = record.session,
+                    actionTaken = primaryActionCode ?: ActionCode.RETEST_SAME_NETWORK,
+                    excludeEndpointId = null
+                )
             }.apply {
                 isEnabled = !isDiagnosing
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(8) }
+            }
+        )
+        tier7.addView(
+            secondaryButton(getString(R.string.res_retest_second_endpoint_cta)) {
+                startDiagnosis(
+                    baseline = record.session,
+                    actionTaken = ActionCode.RETEST_SECOND_ENDPOINT,
+                    excludeEndpointId = perf?.endpointId
+                )
+            }.apply {
+                isEnabled = !isDiagnosing
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
             }
         )
         record.comparison?.let { cmp ->
@@ -663,7 +740,8 @@ class MainActivity : AppCompatActivity() {
     private fun renderProfessionalResultView(
         record: StoredSessionRecord,
         report: DiagnosticReport,
-        explanation: AiExplanation
+        explanation: AiExplanation,
+        isCloudValidated: Boolean
     ) {
         val snapshot = record.session.snapshots.lastOrNull()
         val perf = record.session.measurements.lastOrNull()
@@ -678,6 +756,16 @@ class MainActivity : AppCompatActivity() {
         metaCard.addView(keyValueRow("Ruleset / Scoring", "${report.rulesetVersion} / ${report.scoringVersion}"))
         metaCard.addView(keyValueRow("Diagnosis / Capability", "${report.diagnosisVersion} / ${record.session.capabilityProfileVersion}"))
         metaCard.addView(keyValueRow("Confidence", report.confidence.name))
+        metaCard.addView(
+            keyValueRow(
+                "Explanation",
+                if (isCloudValidated) {
+                    "${getString(R.string.res_source_cloud_ai)} (${explanation.modelId ?: "cloud"})"
+                } else {
+                    "${getString(R.string.res_source_offline_det)} (${explanation.validationStatus.name})"
+                }
+            )
+        )
         metaCard.addView(bodyText(explanation.headline, bold = true, topMarginDp = 8))
 
         val proBtnRow = horizontalRow(topMarginDp = 10)
@@ -688,12 +776,31 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         proBtnRow.addView(
-            secondaryButton(getString(R.string.res_retest_cta)) {
-                startDiagnosis(baseline = record.session, actionTaken = explanation.recommendedActions.firstOrNull()?.actionCode)
+            secondaryButton(getString(R.string.res_retest_same_cta)) {
+                startDiagnosis(
+                    baseline = record.session,
+                    actionTaken = explanation.recommendedActions.firstOrNull()?.actionCode ?: ActionCode.RETEST_SAME_NETWORK,
+                    excludeEndpointId = null
+                )
             }.apply { isEnabled = !isDiagnosing },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         metaCard.addView(proBtnRow)
+        metaCard.addView(
+            secondaryButton(getString(R.string.res_retest_second_endpoint_cta)) {
+                startDiagnosis(
+                    baseline = record.session,
+                    actionTaken = ActionCode.RETEST_SECOND_ENDPOINT,
+                    excludeEndpointId = perf?.endpointId
+                )
+            }.apply {
+                isEnabled = !isDiagnosing
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+        )
         record.comparison?.let { cmp ->
             metaCard.addView(buildComparisonBox(cmp))
         }
@@ -704,6 +811,9 @@ class MainActivity : AppCompatActivity() {
         scoresCard.addView(cardTitle(getString(R.string.pro_scores_title)))
         scoresCard.addView(buildComponentScoresSummary(report))
         contentContainer.addView(scoresCard)
+
+        // Personal Local Baseline comparison card (MVP P1 / D4)
+        contentContainer.addView(buildPersonalBaselineCard(record))
 
         // Raw MetricValue Table
         val metricsCard = createCard()
@@ -736,6 +846,13 @@ class MainActivity : AppCompatActivity() {
             )
             perfCard.addView(
                 keyValueRow(
+                    "Upload Goodput",
+                    perf.uploadBps?.let { String.format(Locale.US, "%.2f Mbps (%d bps)", it / 1_000_000.0, it) }
+                        ?: getString(R.string.res_na)
+                )
+            )
+            perfCard.addView(
+                keyValueRow(
                     "Latency (RTT)",
                     perf.latencyMs?.let { String.format(Locale.US, "%.1f ms (n=%d)", it, perf.latencySampleCount) }
                         ?: getString(R.string.res_na)
@@ -763,6 +880,7 @@ class MainActivity : AppCompatActivity() {
                 )
             )
             perfCard.addView(keyValueRow("Bytes Downloaded", "${perf.bytesDownloaded} B"))
+            perfCard.addView(keyValueRow("Bytes Uploaded", "${perf.bytesUploaded} B"))
             perfCard.addView(keyValueRow("Quality Flags", perf.qualityFlags.joinToString(", ").ifEmpty { "NONE" }))
         }
         contentContainer.addView(perfCard)
@@ -956,6 +1074,9 @@ class MainActivity : AppCompatActivity() {
         )
         contentContainer.addView(consentCard)
 
+        // 3b. Optional Backend URL & Cloud AI Explanation toggle
+        contentContainer.addView(buildCloudBackendSettingsCard())
+
         // 4. Optional Permissions Review
         val permCard = createCard()
         permCard.addView(cardTitle(getString(R.string.settings_permissions_section)))
@@ -1029,7 +1150,8 @@ class MainActivity : AppCompatActivity() {
     // -------------------------------------------------------------------------
     private fun startDiagnosis(
         baseline: ai.signalboost.domain.DiagnosticSession?,
-        actionTaken: ai.signalboost.contracts.ActionCode? = null
+        actionTaken: ActionCode? = null,
+        excludeEndpointId: String? = null
     ) {
         if (isDiagnosing) return
         isDiagnosing = true
@@ -1041,8 +1163,10 @@ class MainActivity : AppCompatActivity() {
             try {
                 val record = orchestrator.runDiagnosis(
                     locale = preferences.localeCode,
+                    uiMode = preferences.uiMode,
                     baselineSession = baseline,
                     actionTaken = actionTaken,
+                    excludeEndpointId = excludeEndpointId,
                     onStep = { step ->
                         runOnUiThread {
                             currentStep = step
@@ -1285,7 +1409,239 @@ class MainActivity : AppCompatActivity() {
         ProbeStep.MEASURING_DNS -> getString(R.string.step_dns)
         ProbeStep.MEASURING_LATENCY -> getString(R.string.step_latency)
         ProbeStep.MEASURING_THROUGHPUT -> getString(R.string.step_throughput)
+        ProbeStep.MEASURING_UPLOAD -> getString(R.string.step_upload)
         ProbeStep.EVALUATING_RULES -> getString(R.string.step_evaluating)
+    }
+
+    private fun buildLiveMonitorCard(): View {
+        val card = createCard(fillColor = "#F0FDFA", strokeColor = "#5EEAD4")
+        card.addView(cardTitle(getString(R.string.live_monitor_title), colorHex = COLOR_PRIMARY))
+        card.addView(bodyText(getString(R.string.live_monitor_desc), sizeSp = 12f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY))
+
+        val statusTv = bodyText("", sizeSp = 13f, bold = true, topMarginDp = 8, colorHex = COLOR_PRIMARY)
+        val snapshotTv = bodyText("", sizeSp = 12f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY)
+        val toggleBtn = primaryButton("") {
+            if (liveMonitor.isRunning) {
+                liveMonitor.stop()
+            } else {
+                liveMonitor.start(activityScope) { st ->
+                    runOnUiThread {
+                        liveMonitorState = st
+                        updateLiveMonitorCardUi()
+                    }
+                }
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+
+        liveStatusText = statusTv
+        liveSnapshotText = snapshotTv
+        liveToggleBtn = toggleBtn
+
+        card.addView(statusTv)
+        card.addView(snapshotTv)
+        card.addView(toggleBtn)
+        updateLiveMonitorCardUi()
+        return card
+    }
+
+    private fun updateLiveMonitorCardUi() {
+        val statusTv = liveStatusText ?: return
+        val snapshotTv = liveSnapshotText ?: return
+        val toggleBtn = liveToggleBtn ?: return
+        val state = liveMonitorState
+
+        statusTv.text = when {
+            state.isRunning -> getString(
+                R.string.live_monitor_running_fmt,
+                state.remainingSeconds,
+                state.maxDurationSeconds,
+                state.sampleCount
+            )
+            state.stoppedByCap -> getString(R.string.live_monitor_capped_fmt, state.sampleCount)
+            else -> getString(R.string.live_monitor_idle)
+        }
+
+        val snap = state.latestSnapshot
+        if (snap == null) {
+            snapshotTv.visibility = View.GONE
+        } else {
+            snapshotTv.visibility = View.VISIBLE
+            val sigMetric = snap.metrics.firstOrNull {
+                it.code in setOf("NR_SS_RSRP", "LTE_RSRP", "WIFI_RSSI") && it.numericValue != null
+            }
+            val sigText = sigMetric?.let { "${it.code}: ${it.numericValue!!.toInt()} ${it.unit.orEmpty()}" }
+                ?: getString(R.string.res_na)
+            snapshotTv.text = "${snap.transport.name} • ${snap.radioTechnology?.name ?: getString(R.string.home_unknown)} • $sigText"
+        }
+
+        if (state.isRunning) {
+            toggleBtn.text = getString(R.string.live_monitor_stop)
+            toggleBtn.background = roundedRect(COLOR_DANGER, COLOR_DANGER, 8)
+        } else {
+            toggleBtn.text = getString(R.string.live_monitor_start)
+            toggleBtn.background = roundedRect(COLOR_PRIMARY, COLOR_PRIMARY, 8)
+        }
+    }
+
+    private fun buildPersonalBaselineCard(record: StoredSessionRecord): View {
+        val baseline = PersonalBaselineCalculator.compute(
+            current = record,
+            history = cachedHistory
+        )
+        val card = createCard()
+        card.addView(cardTitle(getString(R.string.baseline_card_title)))
+
+        if (baseline.status == BaselineComparisonStatus.INSUFFICIENT_HISTORY) {
+            card.addView(
+                bodyText(
+                    getString(
+                        R.string.baseline_need_more_fmt,
+                        baseline.transport.name,
+                        baseline.sampleCount,
+                        baseline.minSamplesRequired
+                    ),
+                    sizeSp = 13f,
+                    topMarginDp = 6,
+                    colorHex = COLOR_TEXT_SECONDARY
+                )
+            )
+            return card
+        }
+
+        val (statusText, bgHex, fgHex) = when (baseline.status) {
+            BaselineComparisonStatus.ABOVE_BASELINE ->
+                Triple(getString(R.string.baseline_status_above), COLOR_OK_BG, COLOR_OK_TEXT)
+            BaselineComparisonStatus.BELOW_BASELINE ->
+                Triple(getString(R.string.baseline_status_below), COLOR_BAD_BG, COLOR_BAD_TEXT)
+            else ->
+                Triple(getString(R.string.baseline_status_near), COLOR_INFO_BG, COLOR_INFO_TEXT)
+        }
+
+        val badgeRow = horizontalRow(topMarginDp = 6)
+        badgeRow.addView(pillLabel(statusText, bgHex, fgHex))
+        card.addView(badgeRow)
+        card.addView(
+            bodyText(
+                getString(R.string.baseline_samples_fmt, baseline.sampleCount, baseline.transport.name),
+                sizeSp = 12f,
+                topMarginDp = 6,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+
+        val na = getString(R.string.res_na)
+        val dlSummary = baseline.medianDownloadMbps?.let { med ->
+            val delta = baseline.downloadDeltaPct?.let { String.format(Locale.US, " (%+.1f%%)", it) }.orEmpty()
+            String.format(Locale.US, "%.2f Mbps%s", med, delta)
+        } ?: na
+        val rttSummary = baseline.medianLatencyMs?.let { med ->
+            val delta = baseline.latencyDeltaMs?.let { String.format(Locale.US, " (%+.0f ms)", it) }.orEmpty()
+            String.format(Locale.US, "%.0f ms%s", med, delta)
+        } ?: na
+        val sigSummary = baseline.medianSignalDbm?.let { med ->
+            val delta = baseline.signalDeltaDbm?.let { String.format(Locale.US, " (%+.0f dBm)", it) }.orEmpty()
+            String.format(Locale.US, "%.0f dBm%s", med, delta)
+        } ?: na
+
+        card.addView(keyValueRow(getString(R.string.baseline_median_dl), dlSummary))
+        card.addView(keyValueRow(getString(R.string.baseline_median_rtt), rttSummary))
+        card.addView(keyValueRow(getString(R.string.baseline_median_signal), sigSummary))
+        return card
+    }
+
+    private fun buildCloudBackendSettingsCard(): View {
+        val card = createCard()
+        card.addView(cardTitle(getString(R.string.settings_cloud_section)))
+        card.addView(
+            bodyText(
+                getString(R.string.settings_backend_url_label),
+                sizeSp = 12f,
+                topMarginDp = 6,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+
+        val urlInput = EditText(this).apply {
+            setText(preferences.backendBaseUrl)
+            hint = getString(R.string.settings_backend_url_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        }
+        card.addView(urlInput)
+
+        val urlBtnRow = horizontalRow(topMarginDp = 8)
+        urlBtnRow.addView(
+            primaryButton(getString(R.string.settings_backend_save)) {
+                val entered = urlInput.text?.toString()?.trim().orEmpty()
+                if (entered.isEmpty() ||
+                    entered.startsWith("http://", ignoreCase = true) ||
+                    entered.startsWith("https://", ignoreCase = true)
+                ) {
+                    preferences.backendBaseUrl = entered
+                    Toast.makeText(this, getString(R.string.settings_backend_saved), Toast.LENGTH_SHORT).show()
+                    renderCurrentTab()
+                } else {
+                    Toast.makeText(this, getString(R.string.settings_backend_invalid), Toast.LENGTH_SHORT).show()
+                }
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(6) }
+        )
+        urlBtnRow.addView(
+            secondaryButton(getString(R.string.settings_backend_clear)) {
+                preferences.backendBaseUrl = ""
+                Toast.makeText(this, getString(R.string.settings_backend_saved), Toast.LENGTH_SHORT).show()
+                renderCurrentTab()
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f)
+        )
+        card.addView(urlBtnRow)
+
+        val toggleRow = horizontalRow(topMarginDp = 12)
+        toggleRow.addView(
+            bodyText(getString(R.string.settings_cloud_ai_toggle), bold = true, sizeSp = 13f),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val cloudAiSwitch = SwitchCompat(this).apply {
+            isChecked = preferences.cloudAiEnabled
+            contentDescription = getString(R.string.settings_cloud_ai_toggle)
+            setOnCheckedChangeListener { buttonView, isChecked ->
+                if (isChecked && !preferences.isConsentGranted(ConsentPurpose.AI_EXTERNAL_EXPLANATION)) {
+                    buttonView.isChecked = false
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.settings_cloud_ai_need_consent),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    preferences.cloudAiEnabled = isChecked
+                }
+            }
+        }
+        toggleRow.addView(cloudAiSwitch)
+        card.addView(toggleRow)
+
+        card.addView(
+            bodyText(
+                getString(R.string.settings_cloud_ai_note),
+                sizeSp = 12f,
+                topMarginDp = 4,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+        return card
     }
 
     private fun formatTriStateBool(v: Boolean?): String = when (v) {

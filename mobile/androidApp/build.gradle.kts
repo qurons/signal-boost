@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":shared:consent"))
     implementation(project(":shared:history"))
     implementation(project(":shared:diagnostics"))
+    implementation(project(":shared:networking"))
     implementation(project(":mobile:measurement"))
 
     implementation(libs.androidx.core.ktx)

@@ -24,6 +24,7 @@ enum class ProbeStep {
     MEASURING_DNS,
     MEASURING_LATENCY,
     MEASURING_THROUGHPUT,
+    MEASURING_UPLOAD,
     EVALUATING_RULES
 }
 
@@ -33,8 +34,12 @@ enum class ProbeStep {
  */
 interface PerformanceProbeRunner {
     val estimatedDataUsageLabel: String
+    val estimatedDataUsageRangeMb: ClosedFloatingPointRange<Double>
+        get() = 2.0..5.0
+
     suspend fun measure(
         sessionId: String,
+        excludeEndpointId: String? = null,
         onStep: (ProbeStep) -> Unit = {}
     ): PerformanceMeasurement
 }
@@ -74,6 +79,7 @@ class QuickLocalPerformanceProbe(
 
     override suspend fun measure(
         sessionId: String,
+        excludeEndpointId: String?,
         onStep: (ProbeStep) -> Unit
     ): PerformanceMeasurement = withContext(Dispatchers.IO) {
         val measurementId = "perf-${UUID.randomUUID().toString().take(8)}"

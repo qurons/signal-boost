@@ -36,7 +36,7 @@
     <!-- Diagnose Tab -->
     <string name="diag_title">Tezkor tarmoq diagnostikasi</string>
     <string name="diag_disclosure_title">Boshlashdan oldin (Trafik taxmini)</string>
-    <string name="diag_disclosure_body">Ushbu test faol ulanishda taxminan 2–5 MB trafik sarflab, DNS javob vaqti, HTTPS kechikishi, jitter va cheklangan yuklab olish tezligini o\'lchaydi. Istalgan vaqtda bekor qilishingiz mumkin.</string>
+    <string name="diag_disclosure_body">Ushbu test faol ulanishda DNS javob vaqti, RTT/jitter hamda cheklangan yuklab olish va yuklash tezligini o\'lchaydi. Taxminiy trafik hajmi quyida ko\'rsatilgan. Istalgan vaqtda bekor qilishingiz mumkin.</string>
     <string name="diag_start_cta">Diagnostikani boshlash</string>
     <string name="diag_cancel_cta">Testni bekor qilish</string>
     <string name="diag_running_label">Test bajarilmoqda</string>
@@ -45,11 +45,12 @@
 
     <!-- Probe Steps -->
     <string name="step_idle">Diagnostika uchun tayyor</string>
-    <string name="step_collecting_radio">1/5 OS ulanish va radio ma\'lumotlari yig\'ilmoqda…</string>
-    <string name="step_dns">2/5 DNS javob vaqti o\'lchanmoqda…</string>
-    <string name="step_latency">3/5 HTTPS kechikishi va jitter o\'lchanmoqda…</string>
-    <string name="step_throughput">4/5 Yuklab olish tezligi o\'lchanmoqda…</string>
-    <string name="step_evaluating">5/5 Deterministik diagnostika qoidalari ishlamoqda…</string>
+    <string name="step_collecting_radio">1/6 OS ulanish va radio ma\'lumotlari yig\'ilmoqda…</string>
+    <string name="step_dns">2/6 DNS javob vaqti o\'lchanmoqda…</string>
+    <string name="step_latency">3/6 Server RTT kechikishi va jitter o\'lchanmoqda…</string>
+    <string name="step_throughput">4/6 Yuklab olish tezligi o\'lchanmoqda…</string>
+    <string name="step_upload">5/6 Yuklash tezligi o\'lchanmoqda…</string>
+    <string name="step_evaluating">6/6 Deterministik diagnostika qoidalari ishlamoqda…</string>
 
     <!-- Mode Labels -->
     <string name="mode_simple">Oddiy rejim</string>
@@ -140,4 +141,42 @@
     <string name="consent_meta_policy">Siyosat:</string>
     <string name="consent_meta_recorded">Yangilangan:</string>
     <string name="consent_meta_withdrawn">Bekor qilingan:</string>
+
+    <!-- Foreground Live Monitor -->
+    <string name="live_monitor_title">Jonli monitor (60 soniya cheklov)</string>
+    <string name="live_monitor_desc">Ushbu ekran ochiq turganda har 2 soniyada OS signal va transport holatini o\'lchaydi. 60 soniyadan so\'ng yoki ilovadan chiqqanda avtomatik to\'xtaydi (fonda ishlamaydi).</string>
+    <string name="live_monitor_start">Jonli monitorni boshlash (60s)</string>
+    <string name="live_monitor_stop">Monitorni to\'xtatish</string>
+    <string name="live_monitor_idle">To\'xtatilgan • Cheklov: 60s • Oraliq: ≥2s</string>
+    <string name="live_monitor_running_fmt">Faol • Qoldi: %1$ds / %2$ds • Namunalar: %3$d</string>
+    <string name="live_monitor_capped_fmt">60s cheklovda avtomatik to\'xtadi • Yig\'ilgan namunalar: %1$d</string>
+
+    <!-- Secondary Endpoint Retest & Explanation Source -->
+    <string name="res_retest_same_cta">Shu tarmoqda qayta test</string>
+    <string name="res_retest_second_endpoint_cta">Ikkinchi serverda qayta test</string>
+    <string name="res_source_cloud_ai">Bulutli AI (Tasdiqlangan)</string>
+    <string name="res_source_offline_det">Oflayn deterministik</string>
+
+    <!-- Personal Local Baseline -->
+    <string name="baseline_card_title">Shaxsiy mahalliy me\'yor</string>
+    <string name="baseline_need_more_fmt">Shaxsiy me\'yor uchun %1$s tarmog\'ida kamida 3 ta test kerak (saqlangan: %2$d/%3$d). Joylashuv yuborilmasdan qurilmada hisoblanadi.</string>
+    <string name="baseline_samples_fmt">%1$d ta mahalliy %2$s sessiyasi asosida (faqat qurilmada, joylashuv yuborilmaydi)</string>
+    <string name="baseline_median_dl">Me\'yoriy yuklab olish (mediana)</string>
+    <string name="baseline_median_rtt">Me\'yoriy RTT kechikish</string>
+    <string name="baseline_median_signal">Me\'yoriy signal kuchi</string>
+    <string name="baseline_status_above">ME\'YORDAN YUQORI</string>
+    <string name="baseline_status_near">ME\'YORGA YAQIN</string>
+    <string name="baseline_status_below">ME\'YORDAN PAST</string>
+
+    <!-- Optional Backend & Cloud AI Settings -->
+    <string name="settings_cloud_section">Ixtiyoriy backend va bulutli AI</string>
+    <string name="settings_backend_url_label">Backend asosiy URL (ixtiyoriy, masalan http://10.0.2.2:8080)</string>
+    <string name="settings_backend_url_hint">http://10.0.2.2:8080</string>
+    <string name="settings_backend_save">URL saqlash</string>
+    <string name="settings_backend_clear">Tozalash</string>
+    <string name="settings_backend_saved">Backend URL yangilandi.</string>
+    <string name="settings_backend_invalid">URL http:// yoki https:// bilan boshlanishi kerak (yoki o\'chirish uchun bo\'sh qoldiring).</string>
+    <string name="settings_cloud_ai_toggle">Bulutli AI tushuntirishdan foydalanish (AI roziligi talab etiladi)</string>
+    <string name="settings_cloud_ai_note">Faqat Tashqi AI roziligi YOQIQ va Backend URL kiritilgan bo\'lsa ishlaydi. Oflayn yoki xatolik bo\'lganda avtomatik mahalliy tushuntirishga qaytadi.</string>
+    <string name="settings_cloud_ai_need_consent">Avval yuqoridagi Tashqi AI tushuntirish roziligini yoqing.</string>
 </resources>
