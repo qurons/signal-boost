@@ -1,0 +1,115 @@
+﻿{
+    "probeReportVersion": "g0-probe-1.0.0",
+    "generatedAtIso": "2026-12-19T10:42:00.928Z",
+    "capabilities": {
+        "capabilityProfileVersion": "android-probe-v1",
+        "platform": "ANDROID",
+        "sdkInt": 36,
+        "deviceFamily": "Google sdk_gphone64_x86_64",
+        "hasTelephonyFeature": true,
+        "hasWifiFeature": true,
+        "hasReadPhoneStatePermission": true,
+        "hasFineLocationPermission": true,
+        "items": [
+            {
+                "capabilityCode": "CONNECTIVITY_STATE",
+                "availability": "AVAILABLE",
+                "humanReadableReason": "ConnectivityManager public network state is available without sensitive runtime permissions."
+            },
+            {
+                "capabilityCode": "TELEPHONY_HARDWARE",
+                "availability": "AVAILABLE",
+                "humanReadableReason": "Device reports cellular telephony hardware."
+            },
+            {
+                "capabilityCode": "CELL_INFO_LTE_METRICS",
+                "availability": "AVAILABLE",
+                "humanReadableReason": "Public CellSignalStrengthLte API accessible; individual OEM fields may still return UNAVAILABLE."
+            },
+            {
+                "capabilityCode": "CELL_INFO_NR_METRICS",
+                "availability": "AVAILABLE",
+                "humanReadableReason": "Public CellSignalStrengthNr API accessible on API 36; availability still varies by OEM/modem."
+            },
+            {
+                "capabilityCode": "DUAL_SIM_SUBSCRIPTIONS",
+                "availability": "AVAILABLE",
+                "humanReadableReason": "SubscriptionManager active subscription list accessible."
+            }
+        ]
+    },
+    "connectivity": {
+        "capturedAtIso": "2026-12-19T10:42:01.090Z",
+        "activeTransport": "CELLULAR",
+        "hasInternetCapability": true,
+        "internetValidated": true,
+        "captivePortalDetected": false,
+        "dnsServerCount": 1,
+        "isAirplaneModeOn": false,
+        "qualityFlags": [
+            "VALID"
+        ]
+    },
+    "activeSubscriptionIds": [
+        1
+    ],
+    "cellularSnapshots": [
+        {
+            "capturedAtIso": "2026-12-19T10:42:01.299Z",
+            "subscriptionId": 1,
+            "simState": "READY",
+            "radioTechnology": "NR",
+            "servingCellFound": true,
+            "neighborCellCount": 0,
+            "metrics": [
+                {
+                    "metricId": "nr-ss-rsrp",
+                    "code": "NR_SS_RSRP",
+                    "rawValue": "-83",
+                    "numericValue": -83.0,
+                    "unit": "dBm",
+                    "source": "android.telephony.CellSignalStrengthNr.getSsRsrp",
+                    "observedAtIso": "2026-12-19T10:41:55.016Z",
+                    "collectedAtIso": "2026-12-19T10:42:01.299Z",
+                    "availability": "AVAILABLE",
+                    "limitationReason": null,
+                    "quality": [
+                        "DEVICE_REPORTED",
+                        "VALID"
+                    ]
+                },
+                {
+                    "metricId": "nr-ss-rsrq",
+                    "code": "NR_SS_RSRQ",
+                    "rawValue": "2147483647",
+                    "numericValue": null,
+                    "unit": "dB",
+                    "source": "android.telephony.CellSignalStrengthNr.getSsRsrq",
+                    "observedAtIso": "2026-12-19T10:41:55.016Z",
+                    "collectedAtIso": "2026-12-19T10:42:01.299Z",
+                    "availability": "TEMPORARILY_UNAVAILABLE",
+                    "limitationReason": "Platform returned CellInfo.UNAVAILABLE or null.",
+                    "quality": []
+                },
+                {
+                    "metricId": "nr-ss-sinr",
+                    "code": "NR_SS_SINR",
+                    "rawValue": "2147483647",
+                    "numericValue": null,
+                    "unit": "dB",
+                    "source": "android.telephony.CellSignalStrengthNr.getSsSinr",
+                    "observedAtIso": "2026-12-19T10:41:55.016Z",
+                    "collectedAtIso": "2026-12-19T10:42:01.299Z",
+                    "availability": "TEMPORARILY_UNAVAILABLE",
+                    "limitationReason": "Platform returned CellInfo.UNAVAILABLE or null.",
+                    "quality": []
+                }
+            ],
+            "qualityFlags": [
+                "DEVICE_REPORTED",
+                "VALID"
+            ]
+        }
+    ],
+    "notes": []
+}

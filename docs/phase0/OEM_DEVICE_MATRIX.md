@@ -39,9 +39,9 @@ Observed note (recorded in probe output): "Active default route is Wi-Fi; cellul
 ## 3. Edge Conditions to Record per Device
 
 - [ ] No SIM inserted
-- [ ] Airplane mode ON
+- [x] Airplane mode ON — DEV-00 PASS 2026-12-19: `transport=NONE`, `internetValidated=false`, `isAirplaneModeOn=true`, `PARTIAL` flag, no crash (`docs/phase0/evidence/DEV-00_emulator_E1_airplane.json`)
 - [ ] Wi-Fi only (cellular off)
-- [ ] Cellular only (Wi-Fi off)
-- [ ] Wi-Fi + Cellular simultaneously (verify active default route vs cellular radio snapshot)
+- [x] Cellular only (Wi-Fi off) — DEV-00 PASS 2026-12-19: `transport=CELLULAR`, validated internet, serving NR cell (`SS_RSRP` −83 dBm), no crash (`docs/phase0/evidence/DEV-00_emulator_E2_cellular_only.json`)
+- [x] Wi-Fi + Cellular simultaneously (verify active default route vs cellular radio snapshot) — DEV-00 PASS 2026-12-19: Wi-Fi default route, standby NR snapshot retained with explicit note (`docs/phase0/evidence/DEV-00_emulator_P2_granted.json`)
 - [ ] Captive portal Wi-Fi
 - [ ] Dual SIM active data switch
