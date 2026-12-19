@@ -23,7 +23,7 @@
 | Task ID | Title | Owner | Deliverable Path | Status |
 |---|---|---|---|---|
 | `SBA-0001` | Android Capability Probe Spike App | AG-05 | `spikes/android-capability-probe/` | PASS (6/6 fake-gateway unit tests + `app-debug.apk` compiled on AGP 9.2.0 / Kotlin 2.3.10 / JDK 21) |
-| `SBA-0002` | Device / OEM Matrix Validation | AG-05 / AG-14 | `docs/phase0/OEM_DEVICE_MATRIX.md` | TEMPLATE READY (awaiting real devices) |
+| `SBA-0002` | Device / OEM Matrix Validation | AG-05 / AG-14 | `docs/phase0/OEM_DEVICE_MATRIX.md` | EMULATOR BASELINE DONE 2026-12-19 (DEV-00 P0–P2 PASS, evidence in `docs/phase0/evidence/`); physical OEM devices pending |
 | `SBA-0003` | Android Permission Behavior Review | AG-05 / AG-13 | `docs/phase0/PERMISSION_BEHAVIOR_REVIEW.md` | REVIEW_COMPLETE 2026-12-19 (physical-device confirmation pending `SBA-0002`) |
 | `SBA-0004` | iOS Public API Capability Spike | AG-07 | `docs/phase0/IOS_CAPABILITY_SPIKE.md` | DRAFTED (code spike needs macOS/Xcode) |
 | `SBA-0005` | Speed/Latency/DNS Methodology Prototype | AG-12 | `docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` | NEXT |
@@ -36,6 +36,7 @@
 - [x] Risk Register initialized (`docs/RISK_REGISTER.md`)
 - [x] Traceability Matrix initialized (`docs/TRACEABILITY_MATRIX.md`)
 - [x] `SBA-0001` Android Capability Probe compiles (`app-debug.apk`), passes 6/6 fake-gateway unit tests, and produces canonical JSON report
+- [x] `SBA-0002` Emulator baseline tested (DEV-00, P0–P2 permission states, 2026-12-19)
 - [ ] `SBA-0002` Physical OEM devices tested (minimum: Pixel, Samsung, Xiaomi/Redmi, Dual-SIM, LTE & 5G)
 - [ ] `SBA-0005` Measurement repeatability & endpoint bias prototype measured
 - [ ] `SBA-0006` Battery and MB-per-diagnosis budget verified

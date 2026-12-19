@@ -114,6 +114,10 @@ class MainActivity : AppCompatActivity() {
         container.addView(outputView)
 
         setContentView(ScrollView(this).apply { addView(container) })
+
+        // SBA-0002 automation: run the probe immediately on launch so headless
+        // emulator runs (am start -> poll report file) need no UI interaction.
+        runProbe()
     }
 
     private fun runProbe() {
@@ -124,10 +128,23 @@ class MainActivity : AppCompatActivity() {
         uiScope.launch {
             val jsonOutput = withContext(Dispatchers.IO) {
                 val report = engine.runFullProbe()
-                prettyJson.encodeToString(report)
+                val json = prettyJson.encodeToString(report)
+                // Persist for automated G0 evidence collection (adb run-as pull
+                // into docs/phase0/OEM_DEVICE_MATRIX.md, SBA-0002 DEV-00 row).
+                try {
+                    applicationContext.openFileOutput(REPORT_FILE_NAME, Context.MODE_PRIVATE)
+                        .use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                } catch (_: Throwable) {
+                    // File export must never break the interactive probe flow.
+                }
+                json
             }
             latestJson = jsonOutput
             outputView.text = jsonOutput
         }
+    }
+
+    companion object {
+        const val REPORT_FILE_NAME = "capability_probe_report.json"
     }
 }

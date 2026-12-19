@@ -7,7 +7,7 @@
 
 | Row ID | Device Class | Exact Model | Chipset Family | Android Version / API / Build | SIM / Carrier Config | RAT Observed | Permissions Granted | LTE Metrics Exposed (RSRP/RSRQ/RSSI/RSSNR/CQI/TA) | NR Metrics Exposed (SS-RSRP/SS-RSRQ/SS-SINR) | Unavailable / Stale Frequency | Battery / Data Note | Status | Test Date |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| DEV-00 | Emulator Baseline | `Medium_Phone_API_36.1` | x86_64 Emulator | Android 16 / API 36 | Emulated SIM | LTE (simulated) | TBD | TBD (synthetic) | TBD | N/A (emulator) | N/A | NOT_TESTED | — |
+| DEV-00 | Emulator Baseline | `sdk_gphone64_x86_64` (`Medium_Phone_API_36.1`) | x86_64 Emulator | Android 16 / API 36 | Emulated SIM (subId 1, `READY`) | NR (simulated; standby under Wi-Fi default route) | P0 none / P1 `READ_PHONE_STATE` / P2 +`ACCESS_FINE_LOCATION` | No serving LTE cell in granted run | `NR_SS_RSRP` −68 dBm `AVAILABLE`; `NR_SS_RSRQ`/`NR_SS_SINR` `TEMPORARILY_UNAVAILABLE` (sentinel → `null`, never `0`) | UNAVAILABLE sentinel mapped correctly in 100% of unavailable fields across 3 runs | N/A (emulator) | TESTED (emulator baseline) | 2026-12-19 |
 | DEV-01 | Google Pixel | *TBD* | Tensor / Qualcomm | *TBD* | Single/eSIM | LTE / 5G | TBD | TBD | TBD | TBD | TBD | NOT_TESTED | — |
 | DEV-02 | Samsung Galaxy | *TBD* | Exynos / Snapdragon | *TBD* | Dual SIM | LTE / 5G | TBD | TBD | TBD | TBD | TBD | NOT_TESTED | — |
 | DEV-03 | Xiaomi / Redmi | *TBD* | MediaTek / Snapdragon | *TBD* | Dual SIM | LTE / 5G | TBD | TBD | TBD | TBD | TBD | NOT_TESTED | — |
@@ -24,6 +24,17 @@ Run `SBA-0001` Capability Probe under all 4 permission states on every device ab
 | P1 | Granted | Denied | Basic telephony/network type where API allows; cell-info metrics requiring fine location report `PERMISSION_REQUIRED` | Must be NO |
 | P2 | Granted | Granted | Full public `CellInfo` + `CellSignalStrengthLte`/`Nr` snapshot; unavailable fields report `TEMPORARILY_UNAVAILABLE` or `DEVICE_UNSUPPORTED` | Must be NO |
 | P3 | Revoked mid-session | Revoked mid-session | Graceful recovery to `PERMISSION_REQUIRED` without crash | Must be NO |
+
+### 2.1 DEV-00 Emulator Results (2026-12-19, headless `Medium_Phone_API_36.1`)
+
+| State | Result | Evidence |
+|---|---|---|
+| P0 | PASS — connectivity `WIFI`/`VALIDATED`, cell metrics & subscriptions `PERMISSION_REQUIRED`, no crash | `docs/phase0/evidence/DEV-00_emulator_P0_denied.json` |
+| P1 | PASS — subscription list visible (subId 1, `READY`, RAT `NR`), cell-info metrics `PERMISSION_REQUIRED`, no crash | `docs/phase0/evidence/DEV-00_emulator_P1_phone_only.json` |
+| P2 | PASS — full NR snapshot (`SS_RSRP` −68 dBm `AVAILABLE`), `SS_RSRQ`/`SS_SINR` sentinel → `TEMPORARILY_UNAVAILABLE` + `null` (never `0`), no crash | `docs/phase0/evidence/DEV-00_emulator_P2_granted.json` |
+| P3 | Covered by `SBA-0001` fake-gateway unit tests (6/6); physical mid-session revocation check pending DEV-01+ | `spikes/android-capability-probe/contracts/src/test/` |
+
+Observed note (recorded in probe output): "Active default route is Wi-Fi; cellular metrics reflect standby/registered modem state only."
 
 ## 3. Edge Conditions to Record per Device
 

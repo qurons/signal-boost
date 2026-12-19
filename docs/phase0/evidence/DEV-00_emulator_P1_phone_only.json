@@ -1,0 +1,88 @@
+﻿{
+    "probeReportVersion": "g0-probe-1.0.0",
+    "generatedAtIso": "2026-12-19T10:21:37.925Z",
+    "capabilities": {
+        "capabilityProfileVersion": "android-probe-v1",
+        "platform": "ANDROID",
+        "sdkInt": 36,
+        "deviceFamily": "Google sdk_gphone64_x86_64",
+        "hasTelephonyFeature": true,
+        "hasWifiFeature": true,
+        "hasReadPhoneStatePermission": true,
+        "hasFineLocationPermission": false,
+        "items": [
+            {
+                "capabilityCode": "CONNECTIVITY_STATE",
+                "availability": "AVAILABLE",
+                "humanReadableReason": "ConnectivityManager public network state is available without sensitive runtime permissions."
+            },
+            {
+                "capabilityCode": "TELEPHONY_HARDWARE",
+                "availability": "AVAILABLE",
+                "humanReadableReason": "Device reports cellular telephony hardware."
+            },
+            {
+                "capabilityCode": "CELL_INFO_LTE_METRICS",
+                "availability": "PERMISSION_REQUIRED",
+                "humanReadableReason": "Android requires ACCESS_FINE_LOCATION to read detailed CellInfo LTE metrics."
+            },
+            {
+                "capabilityCode": "CELL_INFO_NR_METRICS",
+                "availability": "PERMISSION_REQUIRED",
+                "humanReadableReason": "Android requires ACCESS_FINE_LOCATION to read detailed CellInfo NR metrics."
+            },
+            {
+                "capabilityCode": "DUAL_SIM_SUBSCRIPTIONS",
+                "availability": "AVAILABLE",
+                "humanReadableReason": "SubscriptionManager active subscription list accessible."
+            }
+        ]
+    },
+    "connectivity": {
+        "capturedAtIso": "2026-12-19T10:21:38.116Z",
+        "activeTransport": "WIFI",
+        "hasInternetCapability": true,
+        "internetValidated": true,
+        "captivePortalDetected": false,
+        "dnsServerCount": 1,
+        "isAirplaneModeOn": false,
+        "qualityFlags": [
+            "VALID"
+        ]
+    },
+    "activeSubscriptionIds": [
+        1
+    ],
+    "cellularSnapshots": [
+        {
+            "capturedAtIso": "2026-12-19T10:21:38.277Z",
+            "subscriptionId": 1,
+            "simState": "READY",
+            "radioTechnology": "NR",
+            "servingCellFound": false,
+            "neighborCellCount": 0,
+            "metrics": [
+                {
+                    "metricId": "cell-perm-denied",
+                    "code": "CELLULAR_CELL_INFO",
+                    "rawValue": null,
+                    "numericValue": null,
+                    "unit": null,
+                    "source": "android.telephony.TelephonyManager.getAllCellInfo",
+                    "observedAtIso": null,
+                    "collectedAtIso": "2026-12-19T10:21:38.277Z",
+                    "availability": "PERMISSION_REQUIRED",
+                    "limitationReason": "ACCESS_FINE_LOCATION is required by Android to read TelephonyManager.allCellInfo.",
+                    "quality": []
+                }
+            ],
+            "qualityFlags": [
+                "PARTIAL"
+            ]
+        }
+    ],
+    "notes": [
+        "Active default route is Wi-Fi; cellular metrics reflect standby/registered modem state only.",
+        "ACCESS_FINE_LOCATION not granted; detailed CellInfo radio metrics will report PERMISSION_REQUIRED."
+    ]
+}
