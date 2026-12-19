@@ -84,6 +84,30 @@ if not cleartext_domains <= {"10.0.2.2", "localhost", "127.0.0.1"}:
     failures.append(f"{nsc_path}: unexpected cleartext domains {cleartext_domains}")
 print("[OK] NFR-SEC-001 guard: cleartext blocked except loopback")
 
+# 5c. NFR-I18N-001: en/uz/ru string resources must have identical key sets and
+# matching positional format specifiers per key (no missing/extra translations).
+def _string_map(path: pathlib.Path) -> dict:
+    root = ET.parse(path).getroot()
+    return {e.attrib["name"]: (e.text or "") for e in root.iter("string")}
+
+fmt_pattern = re.compile(r"%\d+\$[sd]")
+res_base = pathlib.Path("mobile/androidApp/src/main/res")
+locales = {
+    "en": _string_map(res_base / "values/strings.xml"),
+    "uz": _string_map(res_base / "values-uz/strings.xml"),
+    "ru": _string_map(res_base / "values-ru/strings.xml"),
+}
+en_keys = set(locales["en"])
+for loc in ("uz", "ru"):
+    missing = en_keys - set(locales[loc])
+    extra = set(locales[loc]) - en_keys
+    if missing or extra:
+        failures.append(f"i18n parity ({loc}): missing={sorted(missing)} extra={sorted(extra)}")
+    for key in en_keys & set(locales[loc]):
+        if sorted(fmt_pattern.findall(locales["en"][key])) != sorted(fmt_pattern.findall(locales[loc][key])):
+            failures.append(f"i18n format mismatch ({loc}): {key}")
+print(f"[OK] NFR-I18N-001 guard: {len(en_keys)} keys identical across en/uz/ru")
+
 # 6. Zero hardcoded AIza / sk- API keys in tracked source files
 tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
 secret_pattern = re.compile(
