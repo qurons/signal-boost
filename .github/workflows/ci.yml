@@ -197,6 +197,7 @@ jobs:
           gradle --no-daemon --stacktrace
           :shared:consent:test
           :shared:diagnostics:test
+          :shared:networking:test
           :backend:test
           :mobile:measurement:test
 
