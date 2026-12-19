@@ -2,10 +2,12 @@
 
 **Source:** `SignalDoc/03_SRS_TZ.md` (v2.0.0)  
 **Maintainer:** AG-00 / AG-02 / AG-14 / AG-15  
-**Updated:** 2026-12-18  
+**Updated:** 2026-12-19  
 **Status Vocabulary:** `NOT_STARTED`, `IN_SPIKE`, `CONTRACTED`, `IN_PROGRESS`, `IMPLEMENTED_PENDING_GATE`, `PASS`, `FAIL`, `BLOCKED`, `WAIVED`
 
 > **Gate Note:** Items marked `IMPLEMENTED_PENDING_GATE` have working module code/contracts in place and await the Orchestrator unified build/test gate and/or physical-device Gate G0/G3 sign-off. Items marked `PASS` have already been verified against automated test suites (`SBA-0001` capability probe, `GOLDEN_DATASET_V1` 12/12 cases, consent state machine, or CI contract guards).
+>
+> **Unified Gate Run (2026-12-19, local, Gradle 9.5.0 / JDK 25):** `:shared:consent:test`, `:shared:diagnostics:test`, `:shared:networking:test`, `:backend:test`, `:mobile:measurement:test`, `:mobile:androidApp:testDebugUnitTest`, `:mobile:androidApp:assembleDebug`, `spikes/android-capability-probe :contracts:test` — all `BUILD SUCCESSFUL`; `scripts/ci_contract_guard.py` (local mirror of the CI contracts & security guard, incl. the NFR-SEC-001 cleartext check) — all checks passed. `IMPLEMENTED_PENDING_GATE` items therefore remain gated **only** on physical-device evidence (Gate G0/G3), not on automated suites.
 
 ## 1. Functional Requirements (FR)
 
@@ -72,7 +74,7 @@
 | NFR-PERF-002 | Measurement tasks are cancellable | `:mobile:measurement`, `:mobile:androidApp` | AG-12 | Automated cooperative cancellation test | IMPLEMENTED_PENDING_GATE | `mobile/measurement/`, `docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` | MVP P0 |
 | NFR-BAT-001 | No default continuous background polling | `:mobile:androidApp`, `.github/workflows/ci.yml` | AG-05 | CI manifest guard + `SBA-0006` battery benchmark | IN_PROGRESS | `.github/workflows/ci.yml`, `docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md`, `docs/phase0/OEM_DEVICE_MATRIX.md` | MVP P0 |
 | NFR-REL-001 | Local diagnostics survive backend outage | `:shared:diagnostics`, `:shared:history`, `:mobile:androidApp` | AG-06 | Offline diagnosis & fallback test | IMPLEMENTED_PENDING_GATE | `shared/diagnostics/`, `mobile/androidApp/` | MVP P0 |
-| NFR-SEC-001 | TLS for remote APIs | `:mobile:androidApp`, `:backend` | AG-13 | HTTPS endpoint config & network security review | IN_PROGRESS | `backend/openapi/openapi.yaml`, `backend/src/main/resources/application.yml` | MVP P0 |
+| NFR-SEC-001 | TLS for remote APIs | `:mobile:androidApp`, `:backend` | AG-13 | HTTPS endpoint config & network security review (`network_security_config.xml` cleartext guard in CI + `scripts/ci_contract_guard.py`) | IMPLEMENTED_PENDING_GATE | `mobile/androidApp/src/main/res/xml/network_security_config.xml`, `mobile/androidApp/src/main/AndroidManifest.xml`, `.github/workflows/ci.yml`, `backend/src/main/resources/application.yml` (prod TLS termination is a G4/G5 deployment task) | MVP P0 |
 | NFR-SEC-002 | Secrets absent from repository/binary | `.github/workflows/ci.yml`, `:backend`, `:mobile:androidApp` | AG-13 | CI secret policy guard (`AIza*`/`sk-*`) + env-only config | IMPLEMENTED_PENDING_GATE | `.github/workflows/ci.yml`, `backend/src/main/resources/application.yml`, `docs/adr/ADR-009-gemini-ai-provider-with-fallback.md` | MVP P0 |
 | NFR-PRIV-001 | Permission/consent purposes documented | `:shared:consent`, `:mobile:androidApp`, `docs/` | AG-13 | Privacy & consent purpose review | IMPLEMENTED_PENDING_GATE | `shared/consent/`, `docs/adr/ADR-005-crowd-upload-opt-in.md`, `mobile/androidApp/`, `README.md` | MVP P0 |
 | NFR-OBS-001 | Correlation ID for remote requests | `:backend` | AG-15 | `X-Correlation-Id` integration test | IMPLEMENTED_PENDING_GATE | `backend/openapi/openapi.yaml`, `backend/src/main/kotlin/ai/signalboost/backend/shared/BackendShared.kt`, `backend/src/main/kotlin/ai/signalboost/backend/api/SessionsApiController.kt` | MVP P0 |

@@ -9,6 +9,7 @@ Thumbs.db
 # Gradle / Kotlin / Java / Android
 .gradle/
 **/build/
+**/bin/
 local.properties
 *.apk
 *.aab
