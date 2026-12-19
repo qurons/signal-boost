@@ -3,8 +3,11 @@ package ai.signalboost.backend.shared
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
@@ -24,8 +27,10 @@ import java.util.UUID
 const val CORRELATION_ID_HEADER = "X-Correlation-Id"
 const val IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 
+@Serializable
 data class ErrorDetailDto(val field: String, val reason: String)
 
+@Serializable
 data class ErrorBodyDto(
     val code: String,
     val messageKey: String,
@@ -34,6 +39,7 @@ data class ErrorBodyDto(
     val details: List<ErrorDetailDto> = emptyList()
 )
 
+@Serializable
 data class ErrorEnvelopeDto(val error: ErrorBodyDto)
 
 class ApiException(
@@ -49,6 +55,7 @@ object CorrelationContext {
 }
 
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 class CorrelationIdFilter : OncePerRequestFilter() {
     override fun doFilterInternal(
         request: HttpServletRequest,

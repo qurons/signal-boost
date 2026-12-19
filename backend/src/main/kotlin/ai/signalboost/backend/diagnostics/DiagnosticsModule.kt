@@ -2,11 +2,14 @@ package ai.signalboost.backend.diagnostics
 
 import ai.signalboost.ai.AiExplanation
 import ai.signalboost.backend.ai.AiExplanationOrchestrator
+import ai.signalboost.backend.persistence.ConsentRepositoryPort
+import ai.signalboost.backend.persistence.InMemoryConsentRepository
+import ai.signalboost.backend.persistence.InMemorySessionRepository
+import ai.signalboost.backend.persistence.SessionRepositoryPort
 import ai.signalboost.backend.shared.ApiException
 import ai.signalboost.backend.shared.StructuredEventLogger
 import ai.signalboost.consent.ConsentPurpose
 import ai.signalboost.consent.ConsentRecord
-import ai.signalboost.consent.ConsentStateMachine
 import ai.signalboost.contracts.ActionCode
 import ai.signalboost.contracts.LocaleCode
 import ai.signalboost.contracts.NetworkSnapshot
@@ -20,6 +23,7 @@ import ai.signalboost.domain.DiagnosticReport
 import ai.signalboost.domain.DiagnosticSession
 import ai.signalboost.domain.RetestComparison
 import ai.signalboost.domain.SessionStatus
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import java.time.Instant
@@ -51,14 +55,13 @@ data class DeletionJobRecord(
 )
 
 @Service
-class SignalBoostBackendService(
+class SignalBoostBackendService @Autowired constructor(
     private val aiOrchestrator: AiExplanationOrchestrator,
-    private val eventLogger: StructuredEventLogger
+    private val eventLogger: StructuredEventLogger,
+    private val sessionRepository: SessionRepositoryPort = InMemorySessionRepository(),
+    private val consentRepository: ConsentRepositoryPort = InMemoryConsentRepository()
 ) {
     private val ruleEngine = DeterministicRuleEngine()
-    private val sessions = ConcurrentHashMap<String, BackendSessionRecord>()
-    private val idempotencyIndex = ConcurrentHashMap<String, String>()
-    private val consentState = ConsentStateMachine()
     private val exportJobs = ConcurrentHashMap<String, ExportJobRecord>()
 
     fun createSession(
@@ -74,8 +77,8 @@ class SignalBoostBackendService(
         capabilityProfileVersion: String
     ): DiagnosticSession {
         val dedupeKey = idempotencyKey ?: "client:$clientSessionId"
-        idempotencyIndex[dedupeKey]?.let { existingId ->
-            sessions[existingId]?.let { return it.session }
+        sessionRepository.findByIdempotencyKey(dedupeKey)?.let { existing ->
+            return existing.session
         }
 
         val sessionId = UUID.randomUUID().toString()
@@ -92,8 +95,8 @@ class SignalBoostBackendService(
             startedAtIso = startedAtIso,
             status = SessionStatus.CREATED
         )
-        sessions[sessionId] = BackendSessionRecord(session = created)
-        idempotencyIndex[dedupeKey] = sessionId
+        sessionRepository.saveSession(BackendSessionRecord(session = created))
+        sessionRepository.saveIdempotencyKey(dedupeKey, sessionId)
         eventLogger.info("diagnostics", "session.created", mapOf("session_id" to sessionId, "platform" to platform))
         return created
     }
@@ -107,10 +110,12 @@ class SignalBoostBackendService(
         } else {
             existing + normalized
         }
-        sessions[sessionId] = record.copy(
-            session = record.session.copy(
-                snapshots = updatedSnapshots,
-                status = SessionStatus.IN_PROGRESS
+        sessionRepository.saveSession(
+            record.copy(
+                session = record.session.copy(
+                    snapshots = updatedSnapshots,
+                    status = SessionStatus.IN_PROGRESS
+                )
             )
         )
         return normalized
@@ -125,10 +130,12 @@ class SignalBoostBackendService(
         } else {
             existing + normalized
         }
-        sessions[sessionId] = record.copy(
-            session = record.session.copy(
-                measurements = updated,
-                status = SessionStatus.IN_PROGRESS
+        sessionRepository.saveSession(
+            record.copy(
+                session = record.session.copy(
+                    measurements = updated,
+                    status = SessionStatus.IN_PROGRESS
+                )
             )
         )
         return normalized
@@ -146,11 +153,13 @@ class SignalBoostBackendService(
         } else {
             SessionStatus.COMPLETED
         }
-        sessions[sessionId] = record.copy(
-            session = record.session.copy(
-                report = report,
-                status = nextStatus,
-                completedAtIso = Instant.now().toString()
+        sessionRepository.saveSession(
+            record.copy(
+                session = record.session.copy(
+                    report = report,
+                    status = nextStatus,
+                    completedAtIso = Instant.now().toString()
+                )
             )
         )
         eventLogger.info(
@@ -174,7 +183,7 @@ class SignalBoostBackendService(
             mode = mode ?: "SIMPLE"
         )
         val latest = requireSession(sessionId)
-        sessions[sessionId] = latest.copy(explanation = explanation)
+        sessionRepository.saveSession(latest.copy(explanation = explanation))
         return explanation
     }
 
@@ -187,7 +196,7 @@ class SignalBoostBackendService(
         val parsedAction = actionCode?.let { ActionCode.fromCodeOrNull(it) }
         val comparison = RetestComparisonEngine.compare(baseline, retest, parsedAction)
         val latest = requireSession(baselineSessionId)
-        sessions[baselineSessionId] = latest.copy(comparisons = latest.comparisons + comparison)
+        sessionRepository.saveSession(latest.copy(comparisons = latest.comparisons + comparison))
         return comparison
     }
 
@@ -195,7 +204,7 @@ class SignalBoostBackendService(
 
     fun listSessions(cursor: String?, limit: Int): Pair<List<BackendSessionRecord>, String?> {
         val safeLimit = limit.coerceIn(1, 100)
-        val ordered = sessions.values.sortedWith(
+        val ordered = sessionRepository.listAll().sortedWith(
             compareByDescending<BackendSessionRecord> { it.createdAtIso }
                 .thenByDescending { it.session.sessionId }
         )
@@ -224,10 +233,10 @@ class SignalBoostBackendService(
         return page to nextCursor
     }
 
-    fun listConsents(): List<ConsentRecord> = consentState.getAll()
+    fun listConsents(): List<ConsentRecord> = consentRepository.getAll()
 
     fun updateConsent(purpose: ConsentPurpose, granted: Boolean, policyVersion: String): ConsentRecord {
-        val updated = consentState.update(purpose, granted, policyVersion, Instant.now().toString())
+        val updated = consentRepository.upsert(purpose, granted, policyVersion, Instant.now().toString())
         eventLogger.info("consent", "consent.updated", mapOf("purpose" to purpose.name, "granted" to granted))
         return updated
     }
@@ -259,10 +268,9 @@ class SignalBoostBackendService(
         exportJobs[exportId] ?: throw ApiException(HttpStatus.NOT_FOUND, "EXPORT_NOT_FOUND", "error.export.not_found")
 
     fun deleteUserData(): DeletionJobRecord {
-        sessions.clear()
-        idempotencyIndex.clear()
+        sessionRepository.deleteAll()
         exportJobs.clear()
-        consentState.withdrawAllOptional("privacy-1.0.0", Instant.now().toString())
+        consentRepository.withdrawAllOptional("privacy-1.0.0", Instant.now().toString())
         val deletionId = UUID.randomUUID().toString()
         eventLogger.info("privacy", "user.data.deletion_accepted", mapOf("deletion_id" to deletionId))
         return DeletionJobRecord(
@@ -273,5 +281,6 @@ class SignalBoostBackendService(
     }
 
     private fun requireSession(sessionId: String): BackendSessionRecord =
-        sessions[sessionId] ?: throw ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "error.session.not_found")
+        sessionRepository.findById(sessionId)
+            ?: throw ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "error.session.not_found")
 }

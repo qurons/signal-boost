@@ -4,8 +4,20 @@ server:
 spring:
   application:
     name: signalboost-backend
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.JdbcClientAutoConfiguration
 
 signalboost:
+  persistence:
+    mode: ${SIGNALBOOST_PERSISTENCE_MODE:memory}
+    flyway-enabled: ${SIGNALBOOST_FLYWAY_ENABLED:false}
+  rate-limit:
+    enabled: ${SIGNALBOOST_RATE_LIMIT_ENABLED:true}
+    max-requests-per-minute: ${SIGNALBOOST_RATE_LIMIT_MAX_PER_MIN:120}
   api:
     version: "1.0.0"
     min-supported-app-version: "0.1.0"
