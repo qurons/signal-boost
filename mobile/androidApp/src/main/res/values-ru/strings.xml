@@ -180,4 +180,8 @@
     <string name="settings_cloud_ai_toggle">Использовать облачный ИИ (требуется согласие ИИ)</string>
     <string name="settings_cloud_ai_note">Использует бэкенд только при включённом согласии на внешний ИИ и указанном URL. При недоступности автоматически использует офлайн-объяснение.</string>
     <string name="settings_cloud_ai_need_consent">Сначала включите согласие «Внешнее ИИ-объяснение» выше.</string>
+    <string name="settings_crash_section">Локальные отчёты об ошибках</string>
+    <string name="settings_crash_desc">Отчёты об ошибках хранятся только на этом устройстве, никуда не отправляются и не содержат персональных данных, токенов или геолокации.</string>
+    <string name="settings_crash_count_fmt">Сохранено отчётов: %1$d</string>
+    <string name="settings_crash_clear">Удалить отчёты</string>
 </resources>

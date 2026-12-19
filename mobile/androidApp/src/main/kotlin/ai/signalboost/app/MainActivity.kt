@@ -1100,6 +1100,32 @@ class MainActivity : AppCompatActivity() {
             }
         )
         contentContainer.addView(permCard)
+
+        // 5. Local Crash Reports (EPIC-01; local-only, user-deletable, never uploaded)
+        val crashStore = (application as SignalBoostApplication).crashReportStore
+        val crashCard = createCard()
+        crashCard.addView(cardTitle(getString(R.string.settings_crash_section)))
+        crashCard.addView(bodyText(getString(R.string.settings_crash_desc), sizeSp = 12f, topMarginDp = 4))
+        crashCard.addView(
+            bodyText(
+                getString(R.string.settings_crash_count_fmt, crashStore.count()),
+                bold = true,
+                sizeSp = 13f,
+                topMarginDp = 8
+            )
+        )
+        crashCard.addView(
+            dangerButton(getString(R.string.settings_crash_clear)) {
+                crashStore.clear()
+                renderCurrentTab()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+            }
+        )
+        contentContainer.addView(crashCard)
     }
 
     private fun buildConsentItemView(record: ConsentRecord): View {

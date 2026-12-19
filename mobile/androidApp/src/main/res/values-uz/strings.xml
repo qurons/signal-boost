@@ -180,4 +180,8 @@
     <string name="settings_cloud_ai_toggle">Bulutli AI tushuntirishdan foydalanish (AI roziligi talab etiladi)</string>
     <string name="settings_cloud_ai_note">Faqat Tashqi AI roziligi YOQIQ va Backend URL kiritilgan bo\'lsa ishlaydi. Oflayn yoki xatolik bo\'lganda avtomatik mahalliy tushuntirishga qaytadi.</string>
     <string name="settings_cloud_ai_need_consent">Avval yuqoridagi Tashqi AI tushuntirish roziligini yoqing.</string>
+    <string name="settings_crash_section">Mahalliy xato hisobotlari</string>
+    <string name="settings_crash_desc">Xato hisobotlari faqat shu qurilmada saqlanadi, hech qayerga yuklanmaydi hamda shaxsiy ma\'lumot, token yoki joylashuvni o\'z ichiga olmaydi.</string>
+    <string name="settings_crash_count_fmt">Saqlangan hisobotlar: %1$d</string>
+    <string name="settings_crash_clear">Hisobotlarni o\'chirish</string>
 </resources>
