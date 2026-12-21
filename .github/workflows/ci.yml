@@ -233,14 +233,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Gradle 9.5.0
+      - name: Set up Gradle (wrapper)
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.5.0"
 
       - name: Run shared, backend, and measurement test suites
         run: >
-          gradle --no-daemon --stacktrace
+          ./gradlew --no-daemon --stacktrace
           :shared:consent:test
           :shared:diagnostics:test
           :shared:networking:test
@@ -284,20 +282,18 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Set up Gradle 9.5.0
+      - name: Set up Gradle (wrapper)
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.5.0"
 
       - name: Run Android app unit tests and assemble debug APK
         run: >
-          gradle --no-daemon --stacktrace
+          ./gradlew --no-daemon --stacktrace
           :mobile:androidApp:testDebugUnitTest
           :mobile:androidApp:assembleDebug
 
       - name: Run Phase 0 Android Capability Probe spike tests
         run: >
-          gradle -p spikes/android-capability-probe --no-daemon --stacktrace
+          ./gradlew -p spikes/android-capability-probe --no-daemon --stacktrace
           :contracts:test
           :app:testDebugUnitTest
 
