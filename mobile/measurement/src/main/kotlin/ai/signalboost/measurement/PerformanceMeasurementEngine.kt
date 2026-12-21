@@ -17,8 +17,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.math.floor
 
 /**
  * Result of a non-personal DNS resolution timing probe (SignalDoc/11_MEASUREMENT_METHODOLOGY.md Sec 7).
@@ -43,14 +45,24 @@ data class RttSampleResult(
 
 /**
  * Result of a bounded application-layer download or upload transfer.
+ *
+ * [bytesTransferred] / [durationMs] cover the full transfer (including warm-up) for honest
+ * data-usage accounting. Steady-state goodput uses [steadyStateBytes] / [steadyStateDurationMs]
+ * when present; null means "same as full transfer" (no warm-up discard applied).
  */
 data class TransferResult(
     val success: Boolean,
     val bytesTransferred: Long = 0L,
     val durationMs: Long = 0L,
+    val steadyStateBytes: Long? = null,
+    val steadyStateDurationMs: Long? = null,
     val timedOut: Boolean = false,
     val errorMessage: String? = null
-)
+) {
+    fun goodputBytes(): Long = steadyStateBytes ?: bytesTransferred
+
+    fun goodputDurationMs(): Long = steadyStateDurationMs ?: durationMs
+}
 
 /**
  * Lifecycle stage reported to callers during active measurements.
@@ -78,6 +90,12 @@ data class MeasurementProgress(
  * Implementations MUST respect cooperative coroutine cancellation and never log user PII.
  */
 interface NetworkProbeTransport {
+    /**
+     * Pre-test health probe against [MeasurementEndpoint.healthUrl] (`<= healthCheckTimeoutMs`).
+     * Returns true when the endpoint responds with a healthy HTTP status.
+     */
+    suspend fun probeEndpointHealth(endpoint: MeasurementEndpoint, timeoutMs: Long): Boolean
+
     suspend fun measureDnsMillis(host: String): DnsProbeResult
 
     suspend fun measureRttMillis(endpoint: MeasurementEndpoint, timeoutMs: Long): RttSampleResult
@@ -85,12 +103,14 @@ interface NetworkProbeTransport {
     suspend fun measureDownload(
         endpoint: MeasurementEndpoint,
         targetBytes: Long,
+        warmUpMs: Long = 0L,
         onProgress: (Float) -> Unit = {}
     ): TransferResult
 
     suspend fun measureUpload(
         endpoint: MeasurementEndpoint,
         targetBytes: Long,
+        warmUpMs: Long = 0L,
         onProgress: (Float) -> Unit = {}
     ): TransferResult
 }
@@ -120,6 +140,36 @@ class JvmHttpProbeTransport(
         require(connectTimeoutMs > 0) { "connectTimeoutMs must be > 0" }
         require(readTimeoutMs > 0) { "readTimeoutMs must be > 0" }
         require(chunkSizeBytes > 0) { "chunkSizeBytes must be > 0" }
+    }
+
+    override suspend fun probeEndpointHealth(
+        endpoint: MeasurementEndpoint,
+        timeoutMs: Long
+    ): Boolean = withContext(dispatcher) {
+        currentCoroutineContext().ensureActive()
+        val boundedTimeout = timeoutMs.coerceIn(100L, Int.MAX_VALUE.toLong()).toInt()
+        var connection: HttpURLConnection? = null
+        try {
+            val url = URI.create(endpoint.healthUrl()).toURL()
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = boundedTimeout
+                readTimeout = boundedTimeout
+                useCaches = false
+                instanceFollowRedirects = false
+                setRequestProperty("Cache-Control", "no-store")
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            connection.connect()
+            currentCoroutineContext().ensureActive()
+            connection.responseCode in 200..399
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: IOException) {
+            false
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     override suspend fun measureDnsMillis(host: String): DnsProbeResult = withContext(dispatcher) {
@@ -216,6 +266,7 @@ class JvmHttpProbeTransport(
     override suspend fun measureDownload(
         endpoint: MeasurementEndpoint,
         targetBytes: Long,
+        warmUpMs: Long,
         onProgress: (Float) -> Unit
     ): TransferResult = withContext(dispatcher) {
         currentCoroutineContext().ensureActive()
@@ -226,7 +277,10 @@ class JvmHttpProbeTransport(
 
         var connection: HttpURLConnection? = null
         var totalBytesRead = 0L
+        var steadyStateBytes = 0L
         var startNanos = 0L
+        var steadyStartNanos = 0L
+        val warmUpNanos = warmUpMs.coerceAtLeast(0L) * 1_000_000L
         try {
             val url = URI.create(endpoint.downloadUrl(targetBytes)).toURL()
             connection = (url.openConnection() as HttpURLConnection).apply {
@@ -256,17 +310,33 @@ class JvmHttpProbeTransport(
                     val read = input.read(buffer, 0, remaining)
                     if (read == -1) break
                     totalBytesRead += read
+                    val elapsedNanos = System.nanoTime() - startNanos
+                    if (elapsedNanos >= warmUpNanos) {
+                        if (steadyStartNanos == 0L) {
+                            steadyStartNanos = System.nanoTime()
+                        }
+                        steadyStateBytes += read
+                    }
                     onProgress((totalBytesRead.toFloat() / targetBytes.toFloat()).coerceIn(0f, 1f))
                 }
             }
             val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).let { ms ->
                 if (totalBytesRead > 0L && ms <= 0L) 1L else ms
             }
+            val steadyDurationMs = if (steadyStartNanos > 0L && steadyStateBytes > 0L) {
+                ((System.nanoTime() - steadyStartNanos) / 1_000_000L).let { ms ->
+                    if (ms <= 0L) 1L else ms
+                }
+            } else {
+                0L
+            }
             if (totalBytesRead > 0L) {
                 TransferResult(
                     success = true,
                     bytesTransferred = totalBytesRead,
-                    durationMs = elapsedMs
+                    durationMs = elapsedMs,
+                    steadyStateBytes = if (warmUpMs > 0L) steadyStateBytes else null,
+                    steadyStateDurationMs = if (warmUpMs > 0L) steadyDurationMs else null
                 )
             } else {
                 TransferResult(
@@ -284,6 +354,7 @@ class JvmHttpProbeTransport(
                 success = false,
                 bytesTransferred = totalBytesRead,
                 durationMs = elapsedMs,
+                steadyStateBytes = if (warmUpMs > 0L) steadyStateBytes else null,
                 timedOut = true,
                 errorMessage = e.message ?: "Download probe timed out"
             )
@@ -293,6 +364,7 @@ class JvmHttpProbeTransport(
                 success = false,
                 bytesTransferred = totalBytesRead,
                 durationMs = elapsedMs,
+                steadyStateBytes = if (warmUpMs > 0L) steadyStateBytes else null,
                 errorMessage = e.message ?: "Download probe I/O error"
             )
         } finally {
@@ -303,6 +375,7 @@ class JvmHttpProbeTransport(
     override suspend fun measureUpload(
         endpoint: MeasurementEndpoint,
         targetBytes: Long,
+        warmUpMs: Long,
         onProgress: (Float) -> Unit
     ): TransferResult = withContext(dispatcher) {
         currentCoroutineContext().ensureActive()
@@ -313,7 +386,10 @@ class JvmHttpProbeTransport(
 
         var connection: HttpURLConnection? = null
         var totalBytesWritten = 0L
+        var steadyStateBytes = 0L
         var startNanos = 0L
+        var steadyStartNanos = 0L
+        val warmUpNanos = warmUpMs.coerceAtLeast(0L) * 1_000_000L
         try {
             val url = URI.create(endpoint.uploadUrl()).toURL()
             connection = (url.openConnection() as HttpURLConnection).apply {
@@ -338,6 +414,13 @@ class JvmHttpProbeTransport(
                     val toWrite = (targetBytes - totalBytesWritten).coerceAtMost(chunk.size.toLong()).toInt()
                     output.write(chunk, 0, toWrite)
                     totalBytesWritten += toWrite
+                    val elapsedNanos = System.nanoTime() - startNanos
+                    if (elapsedNanos >= warmUpNanos) {
+                        if (steadyStartNanos == 0L) {
+                            steadyStartNanos = System.nanoTime()
+                        }
+                        steadyStateBytes += toWrite
+                    }
                     onProgress((totalBytesWritten.toFloat() / targetBytes.toFloat()).coerceIn(0f, 1f))
                 }
                 output.flush()
@@ -347,17 +430,28 @@ class JvmHttpProbeTransport(
             val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).let { ms ->
                 if (totalBytesWritten > 0L && ms <= 0L) 1L else ms
             }
+            val steadyDurationMs = if (steadyStartNanos > 0L && steadyStateBytes > 0L) {
+                ((System.nanoTime() - steadyStartNanos) / 1_000_000L).let { ms ->
+                    if (ms <= 0L) 1L else ms
+                }
+            } else {
+                0L
+            }
             if (responseCode in 200..299) {
                 TransferResult(
                     success = true,
                     bytesTransferred = totalBytesWritten,
-                    durationMs = elapsedMs
+                    durationMs = elapsedMs,
+                    steadyStateBytes = if (warmUpMs > 0L) steadyStateBytes else null,
+                    steadyStateDurationMs = if (warmUpMs > 0L) steadyDurationMs else null
                 )
             } else {
                 TransferResult(
                     success = false,
                     bytesTransferred = totalBytesWritten,
                     durationMs = elapsedMs,
+                    steadyStateBytes = if (warmUpMs > 0L) steadyStateBytes else null,
+                    steadyStateDurationMs = if (warmUpMs > 0L) steadyDurationMs else null,
                     errorMessage = "Upload probe returned HTTP $responseCode"
                 )
             }
@@ -369,6 +463,7 @@ class JvmHttpProbeTransport(
                 success = false,
                 bytesTransferred = totalBytesWritten,
                 durationMs = elapsedMs,
+                steadyStateBytes = if (warmUpMs > 0L) steadyStateBytes else null,
                 timedOut = true,
                 errorMessage = e.message ?: "Upload probe timed out"
             )
@@ -378,6 +473,7 @@ class JvmHttpProbeTransport(
                 success = false,
                 bytesTransferred = totalBytesWritten,
                 durationMs = elapsedMs,
+                steadyStateBytes = if (warmUpMs > 0L) steadyStateBytes else null,
                 errorMessage = e.message ?: "Upload probe I/O error"
             )
         } finally {
@@ -397,9 +493,10 @@ class JvmHttpProbeTransport(
 /**
  * Repeatable, transparent active performance measurement engine (`perf-1.0.0`).
  *
- * Implements SignalDoc/11_MEASUREMENT_METHODOLOGY.md:
- * - Application-level goodput: `(bytes * 8.0 / durationSeconds).toLong()`
- * - Median RTT and `CONSECUTIVE_ABS_DIFF_MEAN` jitter (`mean(|rtt_i - rtt_{i-1}|)`)
+ * Implements SignalDoc/11_MEASUREMENT_METHODOLOGY.md / MEASUREMENT_PROTOTYPE_PLAN:
+ * - Pre-test `/health` probe with `ENDPOINT_UNHEALTHY` failover signalling
+ * - Application-level goodput after warm-up discard: `floor(bytes * 8 / durationSeconds)`
+ * - Median RTT with inter-probe spacing and `CONSECUTIVE_ABS_DIFF_MEAN` jitter
  * - Honest quality flagging (`LOW_SAMPLE_COUNT`, `ENDPOINT_UNHEALTHY`, `TRANSPORT_CHANGED`,
  *   `TIMEOUT`, `PARTIAL`, `CANCELLED`, `VALID`)
  * - Cooperative cancellation producing `MeasurementStatus.CANCELLED` + `QualityFlag.CANCELLED` (FR-PERF-008)
@@ -480,6 +577,25 @@ class PerformanceMeasurementEngine(
         try {
             currentCoroutineContext().ensureActive()
 
+            // Stage 0: Pre-test health check (MEASUREMENT_PROTOTYPE_PLAN Sec 7.1)
+            val healthy = transport.probeEndpointHealth(endpoint, config.healthCheckTimeoutMs)
+            if (!healthy) {
+                onProgress(MeasurementProgress(MeasurementStage.FAILED, 1f))
+                return PerformanceMeasurement(
+                    measurementId = measurementId,
+                    sessionId = sessionId,
+                    testMethodVersion = TEST_METHOD_VERSION,
+                    endpointId = endpoint.endpointId,
+                    endpointRegion = endpoint.region,
+                    protocol = endpoint.protocol,
+                    startedAtIso = startedAtIso,
+                    completedAtIso = clock().toString(),
+                    status = MeasurementStatus.FAILED,
+                    qualityFlags = setOf(QualityFlag.ENDPOINT_UNHEALTHY)
+                )
+            }
+            checkTransportChange()
+
             // Stage 1: DNS resolution timing (non-personal probe host only)
             onProgress(MeasurementProgress(MeasurementStage.DNS, 0.05f))
             val dnsResult = transport.measureDnsMillis(config.dnsProbeHost)
@@ -507,41 +623,53 @@ class PerformanceMeasurementEngine(
                 }
                 val rttFrac = 0.05f + 0.25f * ((index + 1).toFloat() / config.rttSampleCount.toFloat())
                 onProgress(MeasurementProgress(MeasurementStage.RTT, rttFrac))
+
+                // Inter-probe spacing after completed probes (not after the final sample)
+                if (index < config.rttSampleCount - 1 && config.rttInterProbeDelayMs > 0L) {
+                    currentCoroutineContext().ensureActive()
+                    delay(config.rttInterProbeDelayMs)
+                }
             }
             checkTransportChange()
 
-            // Stage 3: Bounded download goodput
+            // Stage 3: Bounded download goodput (warm-up discarded from steady-state goodput)
             if (config.downloadPayloadBytes > 0L && hasRemainingBudget()) {
                 currentCoroutineContext().ensureActive()
                 onProgress(MeasurementProgress(MeasurementStage.DOWNLOAD, 0.30f))
                 val downloadResult = transport.measureDownload(
                     endpoint = endpoint,
-                    targetBytes = config.downloadPayloadBytes
+                    targetBytes = config.downloadPayloadBytes,
+                    warmUpMs = config.warmUpMs
                 ) { dlFrac ->
                     onProgress(MeasurementProgress(MeasurementStage.DOWNLOAD, 0.30f + 0.35f * dlFrac))
                 }
                 bytesDownloaded = downloadResult.bytesTransferred.coerceAtLeast(0L)
-                if (downloadResult.success && downloadResult.bytesTransferred > 0L && downloadResult.durationMs > 0L) {
-                    downloadBps = computeGoodputBps(downloadResult.bytesTransferred, downloadResult.durationMs)
+                val dlBytes = downloadResult.goodputBytes()
+                val dlDuration = downloadResult.goodputDurationMs()
+                if (downloadResult.success && dlBytes > 0L && dlDuration > 0L) {
+                    downloadBps = computeGoodputBps(dlBytes, dlDuration)
                 } else if (downloadResult.timedOut) {
                     qualityFlags += QualityFlag.TIMEOUT
                 }
             }
             checkTransportChange()
 
-            // Stage 4: Bounded upload goodput
+            // Stage 4: Bounded upload goodput (warm-up discarded from steady-state goodput)
             if (config.uploadPayloadBytes > 0L && hasRemainingBudget()) {
                 currentCoroutineContext().ensureActive()
                 onProgress(MeasurementProgress(MeasurementStage.UPLOAD, 0.65f))
                 val uploadResult = transport.measureUpload(
                     endpoint = endpoint,
-                    targetBytes = config.uploadPayloadBytes
+                    targetBytes = config.uploadPayloadBytes,
+                    warmUpMs = config.warmUpMs
                 ) { ulFrac ->
                     onProgress(MeasurementProgress(MeasurementStage.UPLOAD, 0.65f + 0.35f * ulFrac))
                 }
                 bytesUploaded = uploadResult.bytesTransferred.coerceAtLeast(0L)
-                if (uploadResult.success && uploadResult.bytesTransferred > 0L && uploadResult.durationMs > 0L) {
-                    uploadBps = computeGoodputBps(uploadResult.bytesTransferred, uploadResult.durationMs)
+                val ulBytes = uploadResult.goodputBytes()
+                val ulDuration = uploadResult.goodputDurationMs()
+                if (uploadResult.success && ulBytes > 0L && ulDuration > 0L) {
+                    uploadBps = computeGoodputBps(ulBytes, ulDuration)
                 } else if (uploadResult.timedOut) {
                     qualityFlags += QualityFlag.TIMEOUT
                 }
@@ -690,12 +818,12 @@ class PerformanceMeasurementEngine(
 
         /**
          * Application-level goodput in bits per second:
-         * `goodput_bps = (bytes * 8.0 / durationSeconds).toLong()`.
+         * `goodput_bps = floor((bytes * 8.0) / durationSeconds)`.
          */
         fun computeGoodputBps(bytesTransferred: Long, durationMs: Long): Long? {
             if (bytesTransferred <= 0L || durationMs <= 0L) return null
             val durationSeconds = durationMs / 1000.0
-            return (bytesTransferred * 8.0 / durationSeconds).toLong()
+            return floor(bytesTransferred * 8.0 / durationSeconds).toLong()
         }
 
         /**

@@ -14,7 +14,15 @@ data class MeasurementConfig(
     val rttSampleCount: Int = DEFAULT_RTT_SAMPLE_COUNT,
     val rttTimeoutMs: Long = DEFAULT_RTT_TIMEOUT_MS,
     val dnsProbeHost: String = DEFAULT_DNS_PROBE_HOST,
-    val maxDurationMs: Long = DEFAULT_MAX_DURATION_MS
+    val maxDurationMs: Long = DEFAULT_MAX_DURATION_MS,
+    /** Warm-up discard window excluded from steady-state goodput (`perf-1.0.0` baseline: 1_000 ms). */
+    val warmUpMs: Long = DEFAULT_WARM_UP_MS,
+    /** Spacing between completed RTT probes to avoid self-queuing burst artifacts. */
+    val rttInterProbeDelayMs: Long = DEFAULT_RTT_INTER_PROBE_DELAY_MS,
+    /** Pre-test `/health` probe timeout before payload transfer. */
+    val healthCheckTimeoutMs: Long = DEFAULT_HEALTH_CHECK_TIMEOUT_MS,
+    /** Explicit stream concurrency disclosure (single-stream baseline = 1). */
+    val streamConcurrency: Int = DEFAULT_STREAM_CONCURRENCY
 ) {
     init {
         require(downloadPayloadBytes >= 0L) { "downloadPayloadBytes must be >= 0" }
@@ -23,6 +31,10 @@ data class MeasurementConfig(
         require(rttTimeoutMs > 0L) { "rttTimeoutMs must be > 0" }
         require(dnsProbeHost.isNotBlank()) { "dnsProbeHost must not be blank" }
         require(maxDurationMs > 0L) { "maxDurationMs must be > 0" }
+        require(warmUpMs >= 0L) { "warmUpMs must be >= 0" }
+        require(rttInterProbeDelayMs >= 0L) { "rttInterProbeDelayMs must be >= 0" }
+        require(healthCheckTimeoutMs > 0L) { "healthCheckTimeoutMs must be > 0" }
+        require(streamConcurrency >= 1) { "streamConcurrency must be >= 1" }
     }
 
     /**
@@ -34,7 +46,9 @@ data class MeasurementConfig(
      */
     fun estimateDataUsageRangeMb(): ClosedFloatingPointRange<Double> {
         val payloadBytes = downloadPayloadBytes + uploadPayloadBytes
-        val probeBytes = (rttSampleCount.toLong() * ESTIMATED_RTT_PROBE_BYTES) + ESTIMATED_DNS_PROBE_BYTES
+        val probeBytes = (rttSampleCount.toLong() * ESTIMATED_RTT_PROBE_BYTES) +
+            ESTIMATED_DNS_PROBE_BYTES +
+            ESTIMATED_HEALTH_PROBE_BYTES
         val minBytes = payloadBytes + probeBytes
         val minMb = minBytes / BYTES_PER_MEGABYTE
         val maxMb = (minBytes * MAX_OVERHEAD_MULTIPLIER) / BYTES_PER_MEGABYTE
@@ -49,9 +63,14 @@ data class MeasurementConfig(
         const val DEFAULT_RTT_TIMEOUT_MS: Long = 2_500L
         const val DEFAULT_DNS_PROBE_HOST: String = "probe.signalboost.ai"
         const val DEFAULT_MAX_DURATION_MS: Long = 20_000L
+        const val DEFAULT_WARM_UP_MS: Long = 1_000L
+        const val DEFAULT_RTT_INTER_PROBE_DELAY_MS: Long = 150L
+        const val DEFAULT_HEALTH_CHECK_TIMEOUT_MS: Long = 1_500L
+        const val DEFAULT_STREAM_CONCURRENCY: Int = 1
 
         internal const val ESTIMATED_RTT_PROBE_BYTES: Long = 1_024L
         internal const val ESTIMATED_DNS_PROBE_BYTES: Long = 512L
+        internal const val ESTIMATED_HEALTH_PROBE_BYTES: Long = 512L
         internal const val MAX_OVERHEAD_MULTIPLIER: Double = 1.20
 
         val DEFAULT: MeasurementConfig = MeasurementConfig()
@@ -62,7 +81,11 @@ data class MeasurementConfig(
             rttSampleCount = 6,
             rttTimeoutMs = 2_000L,
             dnsProbeHost = DEFAULT_DNS_PROBE_HOST,
-            maxDurationMs = 15_000L
+            maxDurationMs = 15_000L,
+            warmUpMs = 500L,
+            rttInterProbeDelayMs = 100L,
+            healthCheckTimeoutMs = 1_000L,
+            streamConcurrency = 1
         )
     }
 }
