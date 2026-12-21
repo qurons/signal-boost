@@ -553,6 +553,7 @@ class PerformanceMeasurementEngine(
         var uploadBps: Long? = null
         var bytesDownloaded = 0L
         var bytesUploaded = 0L
+        var hardByteCapApplied = false
 
         fun checkTransportChange() {
             val currentTransport = activeTransportProvider.currentTransport()
@@ -632,47 +633,76 @@ class PerformanceMeasurementEngine(
             }
             checkTransportChange()
 
-            // Stage 3: Bounded download goodput (warm-up discarded from steady-state goodput)
+            // Stage 3: Bounded download goodput (warm-up discarded; hard byte cap enforced)
             if (config.downloadPayloadBytes > 0L && hasRemainingBudget()) {
                 currentCoroutineContext().ensureActive()
-                onProgress(MeasurementProgress(MeasurementStage.DOWNLOAD, 0.30f))
-                val downloadResult = transport.measureDownload(
-                    endpoint = endpoint,
-                    targetBytes = config.downloadPayloadBytes,
-                    warmUpMs = config.warmUpMs
-                ) { dlFrac ->
-                    onProgress(MeasurementProgress(MeasurementStage.DOWNLOAD, 0.30f + 0.35f * dlFrac))
+                val downloadBudget = BudgetComplianceAnalyzer.remainingByteBudget(
+                    hardByteCapBytes = config.hardByteCapBytes,
+                    bytesAlreadyUsed = 0L
+                )
+                val downloadTarget = BudgetComplianceAnalyzer.cappedTargetBytes(
+                    requestedBytes = config.downloadPayloadBytes,
+                    remainingBudgetBytes = downloadBudget
+                )
+                if (downloadTarget < config.downloadPayloadBytes) {
+                    hardByteCapApplied = true
                 }
-                bytesDownloaded = downloadResult.bytesTransferred.coerceAtLeast(0L)
-                val dlBytes = downloadResult.goodputBytes()
-                val dlDuration = downloadResult.goodputDurationMs()
-                if (downloadResult.success && dlBytes > 0L && dlDuration > 0L) {
-                    downloadBps = computeGoodputBps(dlBytes, dlDuration)
-                } else if (downloadResult.timedOut) {
-                    qualityFlags += QualityFlag.TIMEOUT
+                if (downloadTarget > 0L) {
+                    onProgress(MeasurementProgress(MeasurementStage.DOWNLOAD, 0.30f))
+                    val downloadResult = transport.measureDownload(
+                        endpoint = endpoint,
+                        targetBytes = downloadTarget,
+                        warmUpMs = config.warmUpMs
+                    ) { dlFrac ->
+                        onProgress(MeasurementProgress(MeasurementStage.DOWNLOAD, 0.30f + 0.35f * dlFrac))
+                    }
+                    bytesDownloaded = downloadResult.bytesTransferred.coerceAtLeast(0L)
+                    val dlBytes = downloadResult.goodputBytes()
+                    val dlDuration = downloadResult.goodputDurationMs()
+                    if (downloadResult.success && dlBytes > 0L && dlDuration > 0L) {
+                        downloadBps = computeGoodputBps(dlBytes, dlDuration)
+                    } else if (downloadResult.timedOut) {
+                        qualityFlags += QualityFlag.TIMEOUT
+                    }
                 }
             }
             checkTransportChange()
 
-            // Stage 4: Bounded upload goodput (warm-up discarded from steady-state goodput)
+            // Stage 4: Bounded upload goodput (remaining hard byte budget after download)
             if (config.uploadPayloadBytes > 0L && hasRemainingBudget()) {
                 currentCoroutineContext().ensureActive()
-                onProgress(MeasurementProgress(MeasurementStage.UPLOAD, 0.65f))
-                val uploadResult = transport.measureUpload(
-                    endpoint = endpoint,
-                    targetBytes = config.uploadPayloadBytes,
-                    warmUpMs = config.warmUpMs
-                ) { ulFrac ->
-                    onProgress(MeasurementProgress(MeasurementStage.UPLOAD, 0.65f + 0.35f * ulFrac))
+                val uploadBudget = BudgetComplianceAnalyzer.remainingByteBudget(
+                    hardByteCapBytes = config.hardByteCapBytes,
+                    bytesAlreadyUsed = bytesDownloaded
+                )
+                val uploadTarget = BudgetComplianceAnalyzer.cappedTargetBytes(
+                    requestedBytes = config.uploadPayloadBytes,
+                    remainingBudgetBytes = uploadBudget
+                )
+                if (uploadTarget < config.uploadPayloadBytes) {
+                    hardByteCapApplied = true
                 }
-                bytesUploaded = uploadResult.bytesTransferred.coerceAtLeast(0L)
-                val ulBytes = uploadResult.goodputBytes()
-                val ulDuration = uploadResult.goodputDurationMs()
-                if (uploadResult.success && ulBytes > 0L && ulDuration > 0L) {
-                    uploadBps = computeGoodputBps(ulBytes, ulDuration)
-                } else if (uploadResult.timedOut) {
-                    qualityFlags += QualityFlag.TIMEOUT
+                if (uploadTarget > 0L) {
+                    onProgress(MeasurementProgress(MeasurementStage.UPLOAD, 0.65f))
+                    val uploadResult = transport.measureUpload(
+                        endpoint = endpoint,
+                        targetBytes = uploadTarget,
+                        warmUpMs = config.warmUpMs
+                    ) { ulFrac ->
+                        onProgress(MeasurementProgress(MeasurementStage.UPLOAD, 0.65f + 0.35f * ulFrac))
+                    }
+                    bytesUploaded = uploadResult.bytesTransferred.coerceAtLeast(0L)
+                    val ulBytes = uploadResult.goodputBytes()
+                    val ulDuration = uploadResult.goodputDurationMs()
+                    if (uploadResult.success && ulBytes > 0L && ulDuration > 0L) {
+                        uploadBps = computeGoodputBps(ulBytes, ulDuration)
+                    } else if (uploadResult.timedOut) {
+                        qualityFlags += QualityFlag.TIMEOUT
+                    }
                 }
+            }
+            if (hardByteCapApplied) {
+                qualityFlags += QualityFlag.PARTIAL
             }
             checkTransportChange()
         } catch (_: CancellationException) {
@@ -742,14 +772,20 @@ class PerformanceMeasurementEngine(
                 onProgress(MeasurementProgress(MeasurementStage.COMPLETED, 1f))
                 MeasurementStatus.PARTIAL
             }
-            endpointStagesSucceeded < endpointStagesConfigured || dnsFailed || budgetExceeded -> {
+            hardByteCapApplied ||
+                endpointStagesSucceeded < endpointStagesConfigured ||
+                dnsFailed ||
+                budgetExceeded -> {
                 qualityFlags += QualityFlag.PARTIAL
                 qualityFlags.remove(QualityFlag.VALID)
                 onProgress(MeasurementProgress(MeasurementStage.COMPLETED, 1f))
                 MeasurementStatus.PARTIAL
             }
             else -> {
-                if (QualityFlag.LOW_SAMPLE_COUNT !in qualityFlags && QualityFlag.TIMEOUT !in qualityFlags) {
+                if (QualityFlag.LOW_SAMPLE_COUNT !in qualityFlags &&
+                    QualityFlag.TIMEOUT !in qualityFlags &&
+                    QualityFlag.PARTIAL !in qualityFlags
+                ) {
                     qualityFlags += QualityFlag.VALID
                 }
                 onProgress(MeasurementProgress(MeasurementStage.COMPLETED, 1f))
