@@ -273,7 +273,11 @@ jobs:
           java-version: "21"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        # v3 defaults included the removed Google SDK package `tools`, which now fails
+        # with "Failed to find package 'tools'" (android-actions/setup-android#537).
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
 
       - name: Install Android API 36 platform and build-tools
         run: |
