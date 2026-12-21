@@ -59,21 +59,21 @@ All versions are pinned in [`gradle/libs.versions.toml`](gradle/libs.versions.to
 
 ## 4. Local Build & Test Commands
 
-Ensure JDK 21 is active (`JAVA_HOME` pointing to JDK 21) and Gradle 9.5.0 is on `PATH`.
+Ensure JDK 21 is active (`JAVA_HOME` pointing to JDK 21). Use the checked-in **Gradle Wrapper** (`./gradlew`), which pins **Gradle 9.5.0** — a system Gradle install is not required.
 
 ### Run Shared, Backend & Measurement Tests
 ```bash
-gradle :shared:consent:test :shared:diagnostics:test :backend:test :mobile:measurement:test
+./gradlew :shared:consent:test :shared:diagnostics:test :backend:test :mobile:measurement:test
 ```
 
 ### Run Android Unit Tests & Build Debug APK
 ```bash
-gradle :mobile:androidApp:testDebugUnitTest :mobile:androidApp:assembleDebug
+./gradlew :mobile:androidApp:testDebugUnitTest :mobile:androidApp:assembleDebug
 ```
 
 ### Run Phase 0 Android Capability Probe Spike Tests
 ```bash
-gradle -p spikes/android-capability-probe :contracts:test :app:testDebugUnitTest
+./gradlew -p spikes/android-capability-probe :contracts:test :app:testDebugUnitTest
 ```
 
 ### Run Backend Locally
@@ -82,7 +82,7 @@ gradle -p spikes/android-capability-probe :contracts:test :app:testDebugUnitTest
 docker compose -f backend/docker-compose.yml up -d
 
 # Start Spring Boot API on http://localhost:8080/api/v1
-gradle :backend:bootRun
+./gradlew :backend:bootRun
 ```
 
 ---
