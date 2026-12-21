@@ -4,7 +4,7 @@
 **Owner:** AG-12 (Measurement Engineer) / AG-05 (Android Platform Engineer) / AG-14 (QA)  
 **Sources:** `SignalDoc/11_MEASUREMENT_METHODOLOGY.md`, `SignalDoc/04_NETWORK_DOMAIN_SPEC.md`, `docs/contracts/RULES_CATALOG_V1.md`, `docs/phase0/G0_FEASIBILITY_PLAN.md`  
 **Implementation Module:** `:mobile:measurement` + `:shared:measurement-contracts`  
-**Status:** CODE_PROTOTYPE_COMPLETE (2026-12-21) — `:mobile:measurement` implements `perf-1.0.0` methodology (warm-up goodput, health probe, RTT spacing, repeatability analyzer + endpoint bias). Physical device `K`-run evidence (`REP-01`…`REP-04`) and `SBA-0006` battery/data benchmarks still pending G0 device access.
+**Status:** SBA-0005 CODE_PROTOTYPE_COMPLETE; SBA-0006 SOFTWARE_SCAFFOLDING (2026-12-21) — hard byte-cap enforcement, `QUICK_HEALTH` profile, and `BudgetComplianceAnalyzer` land in `:mobile:measurement`. Physical device `K`-run evidence (`REP-01`…`REP-04`) and on-device battery/`TrafficStats` benchmarks still pending G0 device access.
 
 > **Core Measurement Principle (M-Lab NDT):** Application-level throughput and latency are properties of the full end-to-end test path (device, OS, access link, core/peering, and test server), never a pure measurement of the radio link or operator alone.
 
@@ -174,6 +174,8 @@ Synthetic analyzer fixture (not a device run): `docs/phase0/evidence/SBA-0005_re
 | **Thermal & UI Responsiveness (`NFR-PERF-001`)** | Zero ANRs, `< 5%` janky frames during active transfer, no thermal-throttling warning across 5 runs | All network/measurement work isolated on `Dispatchers.IO`; UI updates throttled to `<= 4 Hz`. |
 
 ### 10.2 `SBA-0006` Benchmark Execution Checklist
+- [x] Software: enforce `hardByteCapBytes` (default 40 MB) in `PerformanceMeasurementEngine`; expose `MeasurementBudgetTargets` + `BudgetComplianceAnalyzer` (`:mobile:measurement`)
+- [x] Software: `MeasurementConfig.QUICK_HEALTH` profile (no throughput; `<= 0.25 MB` disclosed payload budget, `<= 5 s`)
 - [ ] Reset `batterystats` and record starting battery %, temperature, and `TrafficStats` UID counters.
 - [ ] Run 5 standard full diagnostics + 1 user-cancelled run (verify cancel stops socket within `< 500 ms` and stops byte growth).
 - [ ] Verify displayed pre-test MB range matches actual `bytesDownloaded + bytesUploaded` within disclosed bounds.

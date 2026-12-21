@@ -22,7 +22,12 @@ data class MeasurementConfig(
     /** Pre-test `/health` probe timeout before payload transfer. */
     val healthCheckTimeoutMs: Long = DEFAULT_HEALTH_CHECK_TIMEOUT_MS,
     /** Explicit stream concurrency disclosure (single-stream baseline = 1). */
-    val streamConcurrency: Int = DEFAULT_STREAM_CONCURRENCY
+    val streamConcurrency: Int = DEFAULT_STREAM_CONCURRENCY,
+    /**
+     * Hard application-payload byte cap across download + upload for one run (`SBA-0006`: 40 MB).
+     * Probe overhead (DNS/RTT/health) is excluded from this cap; transfers are truncated to fit.
+     */
+    val hardByteCapBytes: Long = DEFAULT_HARD_BYTE_CAP_BYTES
 ) {
     init {
         require(downloadPayloadBytes >= 0L) { "downloadPayloadBytes must be >= 0" }
@@ -35,6 +40,7 @@ data class MeasurementConfig(
         require(rttInterProbeDelayMs >= 0L) { "rttInterProbeDelayMs must be >= 0" }
         require(healthCheckTimeoutMs > 0L) { "healthCheckTimeoutMs must be > 0" }
         require(streamConcurrency >= 1) { "streamConcurrency must be >= 1" }
+        require(hardByteCapBytes > 0L) { "hardByteCapBytes must be > 0" }
     }
 
     /**
@@ -67,6 +73,7 @@ data class MeasurementConfig(
         const val DEFAULT_RTT_INTER_PROBE_DELAY_MS: Long = 150L
         const val DEFAULT_HEALTH_CHECK_TIMEOUT_MS: Long = 1_500L
         const val DEFAULT_STREAM_CONCURRENCY: Int = 1
+        const val DEFAULT_HARD_BYTE_CAP_BYTES: Long = MeasurementBudgetTargets.STANDARD_HARD_BYTE_CAP
 
         internal const val ESTIMATED_RTT_PROBE_BYTES: Long = 1_024L
         internal const val ESTIMATED_DNS_PROBE_BYTES: Long = 512L
@@ -85,7 +92,26 @@ data class MeasurementConfig(
             warmUpMs = 500L,
             rttInterProbeDelayMs = 100L,
             healthCheckTimeoutMs = 1_000L,
-            streamConcurrency = 1
+            streamConcurrency = 1,
+            hardByteCapBytes = MeasurementBudgetTargets.STANDARD_HARD_BYTE_CAP
+        )
+
+        /**
+         * Quick Health Check profile: DNS + RTT/jitter only (no throughput payloads).
+         * Stays under the `<= 0.25 MB` / `<= 5 s` `SBA-0006` quick-health budget for payload bytes.
+         */
+        val QUICK_HEALTH: MeasurementConfig = MeasurementConfig(
+            downloadPayloadBytes = 0L,
+            uploadPayloadBytes = 0L,
+            rttSampleCount = 10,
+            rttTimeoutMs = 2_000L,
+            dnsProbeHost = DEFAULT_DNS_PROBE_HOST,
+            maxDurationMs = MeasurementBudgetTargets.QUICK_HEALTH_MAX_DURATION_MS,
+            warmUpMs = 0L,
+            rttInterProbeDelayMs = 150L,
+            healthCheckTimeoutMs = 1_000L,
+            streamConcurrency = 1,
+            hardByteCapBytes = MeasurementBudgetTargets.QUICK_HEALTH_MAX_BYTES
         )
     }
 }
