@@ -37,18 +37,31 @@ class PerformanceMeasurementEngineTest {
             resolverPath = "system-dns"
         ),
         private val rttResults: List<RttSampleResult> = emptyList(),
-        private val downloadHandler: suspend (MeasurementEndpoint, Long, (Float) -> Unit) -> TransferResult = { _, target, onProgress ->
-            onProgress(1f)
-            TransferResult(success = true, bytesTransferred = target, durationMs = 2_000L)
-        },
-        private val uploadHandler: suspend (MeasurementEndpoint, Long, (Float) -> Unit) -> TransferResult = { _, target, onProgress ->
-            onProgress(1f)
-            TransferResult(success = true, bytesTransferred = target, durationMs = 1_000L)
-        }
+        private val healthResult: Boolean = true,
+        private val downloadHandler: suspend (MeasurementEndpoint, Long, Long, (Float) -> Unit) -> TransferResult =
+            { _, target, _, onProgress ->
+                onProgress(1f)
+                TransferResult(success = true, bytesTransferred = target, durationMs = 2_000L)
+            },
+        private val uploadHandler: suspend (MeasurementEndpoint, Long, Long, (Float) -> Unit) -> TransferResult =
+            { _, target, _, onProgress ->
+                onProgress(1f)
+                TransferResult(success = true, bytesTransferred = target, durationMs = 1_000L)
+            }
     ) : NetworkProbeTransport {
         private val rttCallIndex = AtomicInteger(0)
         var dnsCallCount: Int = 0
             private set
+        var healthCallCount: Int = 0
+            private set
+
+        override suspend fun probeEndpointHealth(
+            endpoint: MeasurementEndpoint,
+            timeoutMs: Long
+        ): Boolean {
+            healthCallCount++
+            return healthResult
+        }
 
         override suspend fun measureDnsMillis(host: String): DnsProbeResult {
             dnsCallCount++
@@ -68,14 +81,16 @@ class PerformanceMeasurementEngineTest {
         override suspend fun measureDownload(
             endpoint: MeasurementEndpoint,
             targetBytes: Long,
+            warmUpMs: Long,
             onProgress: (Float) -> Unit
-        ): TransferResult = downloadHandler(endpoint, targetBytes, onProgress)
+        ): TransferResult = downloadHandler(endpoint, targetBytes, warmUpMs, onProgress)
 
         override suspend fun measureUpload(
             endpoint: MeasurementEndpoint,
             targetBytes: Long,
+            warmUpMs: Long,
             onProgress: (Float) -> Unit
-        ): TransferResult = uploadHandler(endpoint, targetBytes, onProgress)
+        ): TransferResult = uploadHandler(endpoint, targetBytes, warmUpMs, onProgress)
     }
 
     @Test
@@ -87,14 +102,14 @@ class PerformanceMeasurementEngineTest {
         val transport = FakeNetworkProbeTransport(
             dnsResult = DnsProbeResult(success = true, durationMs = 18.25, resolverPath = "system-dns"),
             rttResults = rttSamples.map { RttSampleResult(success = true, rttMs = it) },
-            // 5,000,000 bytes in 2.0 s => (5_000_000 * 8.0 / 2.0) = 20_000_000 bps
-            downloadHandler = { _, target, onProgress ->
+            // 5,000,000 bytes in 2.0 s => floor(5_000_000 * 8.0 / 2.0) = 20_000_000 bps
+            downloadHandler = { _, target, _, onProgress ->
                 onProgress(0.5f)
                 onProgress(1.0f)
                 TransferResult(success = true, bytesTransferred = target, durationMs = 2_000L)
             },
-            // 2,000,000 bytes in 1.6 s => (2_000_000 * 8.0 / 1.6) = 10_000_000 bps
-            uploadHandler = { _, target, onProgress ->
+            // 2,000,000 bytes in 1.6 s => floor(2_000_000 * 8.0 / 1.6) = 10_000_000 bps
+            uploadHandler = { _, target, _, onProgress ->
                 onProgress(1.0f)
                 TransferResult(success = true, bytesTransferred = target, durationMs = 1_600L)
             }
@@ -119,7 +134,9 @@ class PerformanceMeasurementEngineTest {
             rttSampleCount = 5,
             rttTimeoutMs = 2_000L,
             dnsProbeHost = "probe.signalboost.ai",
-            maxDurationMs = 20_000L
+            maxDurationMs = 20_000L,
+            warmUpMs = 0L,
+            rttInterProbeDelayMs = 0L
         )
 
         val result = engine.runMeasurement(
@@ -178,7 +195,7 @@ class PerformanceMeasurementEngineTest {
         val result = engine.runMeasurement(
             sessionId = "sess-low-samples",
             endpoint = primaryEndpoint,
-            config = MeasurementConfig(rttSampleCount = 5)
+            config = MeasurementConfig(rttSampleCount = 5, warmUpMs = 0L, rttInterProbeDelayMs = 0L)
         )
 
         assertEquals(4, result.latencySampleCount)
@@ -193,12 +210,12 @@ class PerformanceMeasurementEngineTest {
         var currentTransport = NetworkTransport.WIFI
         val transport = FakeNetworkProbeTransport(
             rttResults = List(5) { RttSampleResult(success = true, rttMs = 30.0) },
-            downloadHandler = { _, target, _ ->
+            downloadHandler = { _, target, _, _ ->
                 // Simulate mid-test handover from Wi-Fi to Cellular
                 currentTransport = NetworkTransport.CELLULAR
                 TransferResult(success = true, bytesTransferred = target, durationMs = 1_000L)
             },
-            uploadHandler = { _, target, _ ->
+            uploadHandler = { _, target, _, _ ->
                 TransferResult(success = true, bytesTransferred = target, durationMs = 1_000L)
             }
         )
@@ -211,7 +228,7 @@ class PerformanceMeasurementEngineTest {
         val result = engine.runMeasurement(
             sessionId = "sess-handover",
             endpoint = primaryEndpoint,
-            config = MeasurementConfig(rttSampleCount = 5)
+            config = MeasurementConfig(rttSampleCount = 5, warmUpMs = 0L, rttInterProbeDelayMs = 0L)
         )
 
         assertEquals(MeasurementStatus.PARTIAL, result.status)
@@ -224,10 +241,10 @@ class PerformanceMeasurementEngineTest {
         val failingTransport = FakeNetworkProbeTransport(
             dnsResult = DnsProbeResult(success = true, durationMs = 15.0, resolverPath = "system-dns"),
             rttResults = List(5) { RttSampleResult(success = false, errorMessage = "HTTP 503") },
-            downloadHandler = { _, _, _ ->
+            downloadHandler = { _, _, _, _ ->
                 TransferResult(success = false, bytesTransferred = 0L, durationMs = 0L, errorMessage = "HTTP 503")
             },
-            uploadHandler = { _, _, _ ->
+            uploadHandler = { _, _, _, _ ->
                 TransferResult(success = false, bytesTransferred = 0L, durationMs = 0L, errorMessage = "HTTP 503")
             }
         )
@@ -240,7 +257,7 @@ class PerformanceMeasurementEngineTest {
         val result = engine.runMeasurement(
             sessionId = "sess-fail-probes",
             endpoint = primaryEndpoint,
-            config = MeasurementConfig(rttSampleCount = 5)
+            config = MeasurementConfig(rttSampleCount = 5, warmUpMs = 0L, rttInterProbeDelayMs = 0L)
         )
 
         assertEquals(MeasurementStatus.FAILED, result.status)
@@ -270,7 +287,7 @@ class PerformanceMeasurementEngineTest {
         val startedDownload = CompletableDeferred<Unit>()
         val cancellingTransport = FakeNetworkProbeTransport(
             rttResults = List(5) { RttSampleResult(success = true, rttMs = 22.0) },
-            downloadHandler = { _, _, _ ->
+            downloadHandler = { _, _, _, _ ->
                 startedDownload.complete(Unit)
                 // Cooperative suspension point until cancelled
                 delay(10_000L)
@@ -288,7 +305,7 @@ class PerformanceMeasurementEngineTest {
             capturedResult = engine.runMeasurement(
                 sessionId = "sess-cancel",
                 endpoint = primaryEndpoint,
-                config = MeasurementConfig(rttSampleCount = 5)
+                config = MeasurementConfig(rttSampleCount = 5, warmUpMs = 0L, rttInterProbeDelayMs = 0L)
             )
         }
 
@@ -306,13 +323,13 @@ class PerformanceMeasurementEngineTest {
         // Also verify direct CancellationException thrown by transport
         val directCancelTransport = FakeNetworkProbeTransport(
             rttResults = List(5) { RttSampleResult(success = true, rttMs = 25.0) },
-            downloadHandler = { _, _, _ -> throw CancellationException("User tapped cancel") }
+            downloadHandler = { _, _, _, _ -> throw CancellationException("User tapped cancel") }
         )
         val directCancelResult = PerformanceMeasurementEngine(transport = directCancelTransport)
             .runMeasurement(
                 sessionId = "sess-cancel-direct",
                 endpoint = primaryEndpoint,
-                config = MeasurementConfig(rttSampleCount = 5)
+                config = MeasurementConfig(rttSampleCount = 5, warmUpMs = 0L, rttInterProbeDelayMs = 0L)
             )
         assertEquals(MeasurementStatus.CANCELLED, directCancelResult.status)
         assertTrue(QualityFlag.CANCELLED in directCancelResult.qualityFlags)
@@ -344,6 +361,81 @@ class PerformanceMeasurementEngineTest {
 
         val plan = MeasurementPlan(endpoint = primaryEndpoint, config = customConfig)
         assertEquals(customRange, plan.estimatedDataUsageMb)
+    }
+
+    @Test
+    fun `pre-test health probe failure sets ENDPOINT_UNHEALTHY without further probing`() = runBlocking {
+        val transport = FakeNetworkProbeTransport(
+            healthResult = false,
+            rttResults = List(5) { RttSampleResult(success = true, rttMs = 20.0) }
+        )
+        val engine = PerformanceMeasurementEngine(transport = transport)
+
+        val result = engine.runMeasurement(
+            sessionId = "sess-health-fail",
+            endpoint = primaryEndpoint,
+            config = MeasurementConfig(rttSampleCount = 5, warmUpMs = 0L, rttInterProbeDelayMs = 0L)
+        )
+
+        assertEquals(MeasurementStatus.FAILED, result.status)
+        assertTrue(QualityFlag.ENDPOINT_UNHEALTHY in result.qualityFlags)
+        assertEquals(1, transport.healthCallCount)
+        assertEquals(0, transport.dnsCallCount)
+        assertNull(result.downloadBps)
+        assertNull(result.latencyMs)
+    }
+
+    @Test
+    fun `steady-state goodput excludes warm-up bytes while total bytes remain disclosed`() = runBlocking {
+        val transport = FakeNetworkProbeTransport(
+            rttResults = List(5) { RttSampleResult(success = true, rttMs = 25.0) },
+            downloadHandler = { _, target, warmUpMs, onProgress ->
+                assertTrue(warmUpMs > 0L)
+                onProgress(1f)
+                // Full transfer: 5_000_000 bytes / 3_000 ms; steady-state after warm-up: 4_000_000 / 2_000 ms
+                TransferResult(
+                    success = true,
+                    bytesTransferred = target,
+                    durationMs = 3_000L,
+                    steadyStateBytes = 4_000_000L,
+                    steadyStateDurationMs = 2_000L
+                )
+            },
+            uploadHandler = { _, target, warmUpMs, onProgress ->
+                assertTrue(warmUpMs > 0L)
+                onProgress(1f)
+                TransferResult(
+                    success = true,
+                    bytesTransferred = target,
+                    durationMs = 2_000L,
+                    steadyStateBytes = 1_500_000L,
+                    steadyStateDurationMs = 1_000L
+                )
+            }
+        )
+        val engine = PerformanceMeasurementEngine(
+            transport = transport,
+            activeTransportProvider = ActiveTransportProvider { NetworkTransport.WIFI }
+        )
+
+        val result = engine.runMeasurement(
+            sessionId = "sess-warmup",
+            endpoint = primaryEndpoint,
+            config = MeasurementConfig(
+                downloadPayloadBytes = 5_000_000L,
+                uploadPayloadBytes = 2_000_000L,
+                rttSampleCount = 5,
+                warmUpMs = 1_000L,
+                rttInterProbeDelayMs = 0L
+            )
+        )
+
+        // Download: floor(4_000_000 * 8 / 2.0) = 16_000_000; Upload: floor(1_500_000 * 8 / 1.0) = 12_000_000
+        assertEquals(16_000_000L, result.downloadBps)
+        assertEquals(12_000_000L, result.uploadBps)
+        assertEquals(5_000_000L, result.bytesDownloaded)
+        assertEquals(2_000_000L, result.bytesUploaded)
+        assertEquals(MeasurementStatus.COMPLETED, result.status)
     }
 
     @Test

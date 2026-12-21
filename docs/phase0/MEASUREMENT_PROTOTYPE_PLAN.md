@@ -4,7 +4,7 @@
 **Owner:** AG-12 (Measurement Engineer) / AG-05 (Android Platform Engineer) / AG-14 (QA)  
 **Sources:** `SignalDoc/11_MEASUREMENT_METHODOLOGY.md`, `SignalDoc/04_NETWORK_DOMAIN_SPEC.md`, `docs/contracts/RULES_CATALOG_V1.md`, `docs/phase0/G0_FEASIBILITY_PLAN.md`  
 **Implementation Module:** `:mobile:measurement` + `:shared:measurement-contracts`  
-**Status:** PLAN_COMPLETE (Code prototype implemented in `:mobile:measurement`; physical device repeatability & battery/data benchmarks pending G0 device access)
+**Status:** CODE_PROTOTYPE_COMPLETE (2026-12-21) — `:mobile:measurement` implements `perf-1.0.0` methodology (warm-up goodput, health probe, RTT spacing, repeatability analyzer + endpoint bias). Physical device `K`-run evidence (`REP-01`…`REP-04`) and `SBA-0006` battery/data benchmarks still pending G0 device access.
 
 > **Core Measurement Principle (M-Lab NDT):** Application-level throughput and latency are properties of the full end-to-end test path (device, OS, access link, core/peering, and test server), never a pure measurement of the radio link or operator alone.
 
@@ -156,6 +156,9 @@ Before exiting Gate G0, run the controlled repeatability suite across at least *
 | `REP-02` | *TBD (Pixel)* | *TBD (LTE/5G)* | *secondary* | `perf-1.0.0` | 5 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |
 | `REP-03` | *TBD (Samsung)* | *TBD (Wi-Fi 5GHz)* | *primary* | `perf-1.0.0` | 10 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |
 | `REP-04` | *TBD (Xiaomi)* | *TBD (Dual SIM)* | *primary* | `perf-1.0.0` | 10 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |
+| `REP-SYN-01` | *synthetic unit fixture* | *n/a (analyzer math)* | `ep-uz-tashkent-01` | `perf-1.0.0` | 10 | 20.00 / 3.00 | *see fixture* | 40.0 / 3.0 | *see fixture* | *see fixture* | none | 2026-12-21 |
+
+Synthetic analyzer fixture (not a device run): `docs/phase0/evidence/SBA-0005_repeatability_analyzer_fixture.json`.
 
 ---
 

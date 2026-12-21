@@ -26,7 +26,7 @@
 | `SBA-0002` | Device / OEM Matrix Validation | AG-05 / AG-14 | `docs/phase0/OEM_DEVICE_MATRIX.md` | EMULATOR BASELINE DONE 2026-12-19 (DEV-00 P0–P2 PASS, evidence in `docs/phase0/evidence/`); physical OEM devices pending |
 | `SBA-0003` | Android Permission Behavior Review | AG-05 / AG-13 | `docs/phase0/PERMISSION_BEHAVIOR_REVIEW.md` | REVIEW_COMPLETE 2026-12-19 (physical-device confirmation pending `SBA-0002`) |
 | `SBA-0004` | iOS Public API Capability Spike | AG-07 | `docs/phase0/IOS_CAPABILITY_SPIKE.md` | DRAFTED (code spike needs macOS/Xcode) |
-| `SBA-0005` | Speed/Latency/DNS Methodology Prototype | AG-12 | `docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` | NEXT |
+| `SBA-0005` | Speed/Latency/DNS Methodology Prototype | AG-12 | `docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` | CODE_PROTOTYPE_COMPLETE 2026-12-21 (physical `K`-run evidence pending) |
 | `SBA-0006` | Battery & Data Consumption Benchmark | AG-05 / AG-12 | `docs/phase0/OEM_DEVICE_MATRIX.md` | BLOCKED (needs real device run) |
 | `SBA-0007` | Competitor Hands-On Audit | Product / AG-01 | `SignalDoc/02_COMPETITIVE_INTELLIGENCE.md` protocol | BACKLOG (human product research) |
 
@@ -38,6 +38,7 @@
 - [x] `SBA-0001` Android Capability Probe compiles (`app-debug.apk`), passes 6/6 fake-gateway unit tests, and produces canonical JSON report
 - [x] `SBA-0002` Emulator baseline tested (DEV-00, P0–P2 permission states, 2026-12-19)
 - [ ] `SBA-0002` Physical OEM devices tested (minimum: Pixel, Samsung, Xiaomi/Redmi, Dual-SIM, LTE & 5G)
-- [ ] `SBA-0005` Measurement repeatability & endpoint bias prototype measured
+- [x] `SBA-0005` Measurement methodology code prototype + repeatability analyzer (unit-tested; physical `K`-run matrix still open)
+- [ ] `SBA-0005` Physical repeatability & endpoint bias measured (`REP-01`…`REP-04` on ≥2 devices / ≥2 paths / ≥2 endpoints)
 - [ ] `SBA-0006` Battery and MB-per-diagnosis budget verified
 - [ ] Human Product Owner & Architecture Owner sign off Gate G0
