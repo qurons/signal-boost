@@ -4,7 +4,7 @@
 **Owner:** AG-12 (Measurement Engineer) / AG-05 (Android Platform Engineer) / AG-14 (QA)  
 **Sources:** `SignalDoc/11_MEASUREMENT_METHODOLOGY.md`, `SignalDoc/04_NETWORK_DOMAIN_SPEC.md`, `docs/contracts/RULES_CATALOG_V1.md`, `docs/phase0/G0_FEASIBILITY_PLAN.md`  
 **Implementation Module:** `:mobile:measurement` + `:shared:measurement-contracts`  
-**Status:** PROTOTYPE_BASELINE_DONE 2026-12-22 (Code prototype + `RepeatabilityAnalyzer` + local HTTP `K=10`/`K=5` repeatability & bias evidence in `docs/phase0/evidence/SBA-0005_jvm_http_prototype.json`; physical device repeatability `REP-01..REP-04` & `SBA-0006` battery/data benchmarks pending G0 device access)
+**Status:** PROTOTYPE_BASELINE_DONE 2026-12-22 (`SBA-0005` repeatability analyzer + local HTTP `K=10`/`K=5` evidence in `docs/phase0/evidence/SBA-0005_jvm_http_prototype.json`; `SBA-0006` hard byte-cap enforcement, `QUICK_HEALTH` profile, `BudgetComplianceAnalyzer`, and `Sba0006BudgetVerificationTest` in `:mobile:measurement`; physical device `REP-01..REP-04` & battery/`TrafficStats` benchmarks pending G0 device access)
 
 > **Core Measurement Principle (M-Lab NDT):** Application-level throughput and latency are properties of the full end-to-end test path (device, OS, access link, core/peering, and test server), never a pure measurement of the radio link or operator alone.
 
@@ -158,6 +158,9 @@ Before exiting Gate G0, run the controlled repeatability suite across at least *
 | `REP-02` | *TBD (Pixel)* | *TBD (LTE/5G)* | *secondary* | `perf-1.0.0` | 5 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |
 | `REP-03` | *TBD (Samsung)* | *TBD (Wi-Fi 5GHz)* | *primary* | `perf-1.0.0` | 10 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |
 | `REP-04` | *TBD (Xiaomi)* | *TBD (Dual SIM)* | *primary* | `perf-1.0.0` | 10 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |
+| `REP-SYN-01` | *synthetic unit fixture* | *n/a (analyzer math)* | `ep-uz-tashkent-01` | `perf-1.0.0` | 10 | 20.00 / 3.00 | *see fixture* | 40.0 / 3.0 | *see fixture* | *see fixture* | none | 2026-12-21 |
+
+Synthetic analyzer fixture (not a device run): `docs/phase0/evidence/SBA-0005_repeatability_analyzer_fixture.json`.
 
 ---
 
@@ -173,6 +176,8 @@ Before exiting Gate G0, run the controlled repeatability suite across at least *
 | **Thermal & UI Responsiveness (`NFR-PERF-001`)** | Zero ANRs, `< 5%` janky frames during active transfer, no thermal-throttling warning across 5 runs | All network/measurement work isolated on `Dispatchers.IO`; UI updates throttled to `<= 4 Hz`. |
 
 ### 10.2 `SBA-0006` Benchmark Execution Checklist
+- [x] Software: enforce `hardByteCapBytes` (default 40 MB) in `PerformanceMeasurementEngine`; expose `MeasurementBudgetTargets` + `BudgetComplianceAnalyzer` (`:mobile:measurement`)
+- [x] Software: `MeasurementConfig.QUICK_HEALTH` profile (no throughput; `<= 0.25 MB` disclosed payload budget, `<= 5 s`)
 - [ ] Reset `batterystats` and record starting battery %, temperature, and `TrafficStats` UID counters.
 - [x] Verify user-cancelled run stops socket within `< 500 ms` and stops byte growth (automated JVM HTTP verification in `Sba0006BudgetVerificationTest`; physical-device repeat pending `SBA-0002`).
 - [x] Verify displayed pre-test MB range matches actual `bytesDownloaded + bytesUploaded` within disclosed bounds and stays within Quick (`<= 0.25 MB`) / Standard (`<= 15 MB`) budgets (`Sba0006BudgetVerificationTest`).

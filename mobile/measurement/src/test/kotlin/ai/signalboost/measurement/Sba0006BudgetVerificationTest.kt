@@ -63,7 +63,7 @@ class Sba0006BudgetVerificationTest {
                 baseUrl = "http://127.0.0.1:${server.address.port}",
                 healthy = true
             )
-            val config = MeasurementConfig.DEFAULT.copy(dnsProbeHost = "localhost")
+            val config = MeasurementConfig.DEFAULT.copy(dnsProbeHost = "localhost", warmUpMs = 0L)
             val disclosedRangeMb = config.estimateDataUsageRangeMb()
 
             val engine = PerformanceMeasurementEngine(
@@ -165,6 +165,13 @@ class Sba0006BudgetVerificationTest {
     ): HttpServer {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.executor = Executors.newCachedThreadPool()
+
+        server.createContext("/health") { exchange ->
+            exchange.responseHeaders.add("Cache-Control", "no-store")
+            val body = """{"status":"UP"}""".toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
 
         server.createContext("/probe/rtt") { exchange ->
             exchange.responseHeaders.add("Cache-Control", "no-store")

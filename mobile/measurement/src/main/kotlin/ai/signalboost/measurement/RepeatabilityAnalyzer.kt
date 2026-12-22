@@ -3,190 +3,241 @@ package ai.signalboost.measurement
 import ai.signalboost.contracts.MeasurementStatus
 import ai.signalboost.contracts.PerformanceMeasurement
 import ai.signalboost.contracts.QualityFlag
-import kotlinx.serialization.Serializable
+import java.util.Locale
+import kotlin.math.abs
 
 /**
- * Distribution summary for a single numeric metric across a repeatability batch
- * (`docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` Sec 9).
+ * Descriptive spread statistics for one numeric metric across a repeatability batch
+ * (`docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` Sec 9 step 7).
+ *
+ * - [median] — robust central tendency
+ * - [iqr] — `p75 - p25`
+ * - [relativeSpread] — `IQR / median` when median is finite and non-zero; otherwise null
+ *
+ * Missing/null run values are excluded (never substituted with `0.0`).
  */
-@Serializable
-data class MetricDistributionSummary(
+data class MetricSpread(
     val sampleCount: Int,
-    val min: Double,
-    val p25: Double,
-    val median: Double,
-    val p75: Double,
-    val iqr: Double,
-    val max: Double,
-    val relativeSpread: Double?
-)
+    val median: Double? = null,
+    val iqr: Double? = null,
+    val min: Double? = null,
+    val max: Double? = null,
+    val relativeSpread: Double? = null,
+    val p25: Double? = null,
+    val p75: Double? = null
+) {
+    companion object {
+        fun fromValues(values: List<Double>): MetricSpread {
+            if (values.isEmpty()) {
+                return MetricSpread(sampleCount = 0)
+            }
+            val sorted = values.sorted()
+            val median = PerformanceMeasurementEngine.computeMedian(sorted)
+            val p25 = LatencyDistribution.computePercentile(sorted, 0.25)
+            val p75 = LatencyDistribution.computePercentile(sorted, 0.75)
+            val iqr = if (p25 != null && p75 != null) p75 - p25 else null
+            val relativeSpread = when {
+                median == null || median == 0.0 || iqr == null -> null
+                else -> iqr / median
+            }
+            return MetricSpread(
+                sampleCount = sorted.size,
+                median = median,
+                iqr = iqr,
+                min = sorted.first(),
+                max = sorted.last(),
+                relativeSpread = relativeSpread,
+                p25 = p25,
+                p75 = p75
+            )
+        }
+    }
+}
 
 /**
- * Aggregated repeatability and data-budget summary for a batch of [PerformanceMeasurement] runs.
+ * Aggregated stability summary for a controlled `K`-run repeatability batch (`SBA-0005`).
  */
-@Serializable
 data class RepeatabilityBatchSummary(
     val batchId: String,
     val endpointId: String,
     val endpointRegion: String,
     val testMethodVersion: String,
-    val totalRuns: Int,
-    val completedRuns: Int,
-    val validRuns: Int,
-    val downloadMbps: MetricDistributionSummary? = null,
-    val uploadMbps: MetricDistributionSummary? = null,
-    val latencyMs: MetricDistributionSummary? = null,
-    val jitterMs: MetricDistributionSummary? = null,
-    val dnsDurationMs: MetricDistributionSummary? = null,
-    val totalBytesTransferred: Long,
-    val maxSingleRunBytes: Long,
-    val flagCounts: Map<QualityFlag, Int> = emptyMap(),
-    val statusCounts: Map<MeasurementStatus, Int> = emptyMap()
+    val runCount: Int,
+    val completedOrPartialRuns: Int,
+    val downloadBps: MetricSpread,
+    val uploadBps: MetricSpread,
+    val latencyMs: MetricSpread,
+    val jitterMs: MetricSpread,
+    val dnsDurationMs: MetricSpread,
+    val anomalyFlags: Set<QualityFlag>,
+    val statusHistogram: Map<MeasurementStatus, Int>
 )
 
 /**
- * Median delta between a primary and secondary endpoint batch (`secondary - primary`).
+ * Cross-endpoint bias isolation between a primary and secondary endpoint batch
+ * (`docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` Sec 7.1 / Sec 9 step 8).
  */
-@Serializable
-data class MetricBiasDelta(
-    val primaryMedian: Double,
-    val secondaryMedian: Double,
-    val absoluteDelta: Double,
-    val relativeDeltaPct: Double?
-)
-
-/**
- * Cross-endpoint bias comparison for `SBA-0005` (`RETEST_SECOND_ENDPOINT` validation).
- */
-@Serializable
 data class EndpointBiasComparison(
-    val primaryBatchId: String,
-    val secondaryBatchId: String,
-    val primaryEndpointId: String,
-    val secondaryEndpointId: String,
-    val downloadMbpsDelta: MetricBiasDelta? = null,
-    val uploadMbpsDelta: MetricBiasDelta? = null,
-    val latencyMsDelta: MetricBiasDelta? = null,
-    val jitterMsDelta: MetricBiasDelta? = null,
-    val dnsDurationMsDelta: MetricBiasDelta? = null
+    val primary: RepeatabilityBatchSummary,
+    val secondary: RepeatabilityBatchSummary,
+    val downloadMedianDeltaBps: Double?,
+    val uploadMedianDeltaBps: Double?,
+    val latencyMedianDeltaMs: Double?,
+    val jitterMedianDeltaMs: Double?,
+    val dnsMedianDeltaMs: Double?,
+    val sameMethodVersion: Boolean,
+    val distinctEndpoints: Boolean
 )
 
 /**
- * Computes repeatability stability (median, IQR, min/max, relative spread) and
- * cross-endpoint bias deltas per `docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` Sec 9.
+ * Pure analysis helpers for Phase 0 (`SBA-0005`) measurement repeatability & endpoint bias.
+ *
+ * Does not perform network I/O — operates on already-captured [PerformanceMeasurement] runs
+ * so physical-device evidence can be recorded into the Sec 9.1 template once devices are available.
  */
 object RepeatabilityAnalyzer {
 
-    private const val BITS_PER_MEGABIT: Double = 1_000_000.0
-
-    fun summarizeMetric(values: List<Double>): MetricDistributionSummary? {
-        val valid = values.filter { it.isFinite() }.sorted()
-        if (valid.isEmpty()) return null
-
-        val p25 = percentile(valid, 0.25)
-        val median = percentile(valid, 0.50)
-        val p75 = percentile(valid, 0.75)
-        val iqr = (p75 - p25).coerceAtLeast(0.0)
-        val relativeSpread = if (median > 0.0) iqr / median else null
-
-        return MetricDistributionSummary(
-            sampleCount = valid.size,
-            min = valid.first(),
-            p25 = p25,
-            median = median,
-            p75 = p75,
-            iqr = iqr,
-            max = valid.last(),
-            relativeSpread = relativeSpread
-        )
-    }
-
+    /**
+     * Summarizes a fixed-condition batch of measurement runs for one endpoint/method.
+     *
+     * Requires non-blank [batchId]. Runs with blank/mismatched `endpointId` are rejected.
+     * Cancelled/failed runs still contribute to [RepeatabilityBatchSummary.statusHistogram]
+     * and [RepeatabilityBatchSummary.anomalyFlags], but null metrics are excluded from spreads.
+     */
     fun summarizeBatch(
         batchId: String,
-        measurements: List<PerformanceMeasurement>
+        runs: List<PerformanceMeasurement>,
+        expectedEndpointId: String? = null
     ): RepeatabilityBatchSummary {
         require(batchId.isNotBlank()) { "batchId must not be blank" }
-        require(measurements.isNotEmpty()) { "measurements must not be empty" }
+        require(runs.isNotEmpty()) { "runs must not be empty" }
 
-        val first = measurements.first()
-        val flagCounts = linkedMapOf<QualityFlag, Int>()
-        val statusCounts = linkedMapOf<MeasurementStatus, Int>()
+        val endpointId = expectedEndpointId ?: runs.first().endpointId
+        require(endpointId.isNotBlank()) { "endpointId must not be blank" }
+        require(runs.all { it.endpointId == endpointId }) {
+            "All runs must share endpointId=$endpointId"
+        }
 
-        var completedRuns = 0
-        var validRuns = 0
-        var totalBytes = 0L
-        var maxSingleRunBytes = 0L
+        val endpointRegion = runs.first().endpointRegion
+        val methodVersions = runs.map { it.testMethodVersion }.toSet()
+        val testMethodVersion = methodVersions.singleOrNull()
+            ?: error("Batch mixes testMethodVersion values: $methodVersions")
 
-        for (m in measurements) {
-            statusCounts[m.status] = (statusCounts[m.status] ?: 0) + 1
-            if (m.status == MeasurementStatus.COMPLETED) completedRuns++
-            if (QualityFlag.VALID in m.qualityFlags) validRuns++
-            for (flag in m.qualityFlags) {
-                flagCounts[flag] = (flagCounts[flag] ?: 0) + 1
+        val anomalyFlags = linkedSetOf<QualityFlag>()
+        runs.forEach { run ->
+            anomalyFlags += run.qualityFlags.filter {
+                it != QualityFlag.VALID && it != QualityFlag.DEVICE_REPORTED
             }
-            val runBytes = m.bytesDownloaded + m.bytesUploaded
-            totalBytes += runBytes
-            if (runBytes > maxSingleRunBytes) {
-                maxSingleRunBytes = runBytes
-            }
+        }
+
+        val statusHistogram = runs.groupingBy { it.status }.eachCount()
+        val completedOrPartial = runs.count {
+            it.status == MeasurementStatus.COMPLETED || it.status == MeasurementStatus.PARTIAL
         }
 
         return RepeatabilityBatchSummary(
             batchId = batchId,
-            endpointId = first.endpointId,
-            endpointRegion = first.endpointRegion,
-            testMethodVersion = first.testMethodVersion,
-            totalRuns = measurements.size,
-            completedRuns = completedRuns,
-            validRuns = validRuns,
-            downloadMbps = summarizeMetric(measurements.mapNotNull { it.downloadBps?.let { bps -> bps / BITS_PER_MEGABIT } }),
-            uploadMbps = summarizeMetric(measurements.mapNotNull { it.uploadBps?.let { bps -> bps / BITS_PER_MEGABIT } }),
-            latencyMs = summarizeMetric(measurements.mapNotNull { it.latencyMs }),
-            jitterMs = summarizeMetric(measurements.mapNotNull { it.jitterMs }),
-            dnsDurationMs = summarizeMetric(measurements.mapNotNull { it.dnsDurationMs }),
-            totalBytesTransferred = totalBytes,
-            maxSingleRunBytes = maxSingleRunBytes,
-            flagCounts = flagCounts,
-            statusCounts = statusCounts
+            endpointId = endpointId,
+            endpointRegion = endpointRegion,
+            testMethodVersion = testMethodVersion,
+            runCount = runs.size,
+            completedOrPartialRuns = completedOrPartial,
+            downloadBps = MetricSpread.fromValues(runs.mapNotNull { it.downloadBps?.toDouble() }),
+            uploadBps = MetricSpread.fromValues(runs.mapNotNull { it.uploadBps?.toDouble() }),
+            latencyMs = MetricSpread.fromValues(runs.mapNotNull { it.latencyMs }),
+            jitterMs = MetricSpread.fromValues(runs.mapNotNull { it.jitterMs }),
+            dnsDurationMs = MetricSpread.fromValues(runs.mapNotNull { it.dnsDurationMs }),
+            anomalyFlags = anomalyFlags,
+            statusHistogram = statusHistogram
         )
     }
 
+    /**
+     * Compares primary vs secondary endpoint batches for path/endpoint bias isolation.
+     */
     fun compareEndpoints(
         primary: RepeatabilityBatchSummary,
         secondary: RepeatabilityBatchSummary
     ): EndpointBiasComparison = EndpointBiasComparison(
-        primaryBatchId = primary.batchId,
-        secondaryBatchId = secondary.batchId,
-        primaryEndpointId = primary.endpointId,
-        secondaryEndpointId = secondary.endpointId,
-        downloadMbpsDelta = deltaOrNull(primary.downloadMbps, secondary.downloadMbps),
-        uploadMbpsDelta = deltaOrNull(primary.uploadMbps, secondary.uploadMbps),
-        latencyMsDelta = deltaOrNull(primary.latencyMs, secondary.latencyMs),
-        jitterMsDelta = deltaOrNull(primary.jitterMs, secondary.jitterMs),
-        dnsDurationMsDelta = deltaOrNull(primary.dnsDurationMs, secondary.dnsDurationMs)
+        primary = primary,
+        secondary = secondary,
+        downloadMedianDeltaBps = delta(primary.downloadBps.median, secondary.downloadBps.median),
+        uploadMedianDeltaBps = delta(primary.uploadBps.median, secondary.uploadBps.median),
+        latencyMedianDeltaMs = delta(primary.latencyMs.median, secondary.latencyMs.median),
+        jitterMedianDeltaMs = delta(primary.jitterMs.median, secondary.jitterMs.median),
+        dnsMedianDeltaMs = delta(primary.dnsDurationMs.median, secondary.dnsDurationMs.median),
+        sameMethodVersion = primary.testMethodVersion == secondary.testMethodVersion,
+        distinctEndpoints = primary.endpointId != secondary.endpointId
     )
 
-    private fun deltaOrNull(
-        primary: MetricDistributionSummary?,
-        secondary: MetricDistributionSummary?
-    ): MetricBiasDelta? {
-        if (primary == null || secondary == null) return null
-        val absDelta = secondary.median - primary.median
-        val relPct = if (primary.median > 0.0) (absDelta / primary.median) * 100.0 else null
-        return MetricBiasDelta(
-            primaryMedian = primary.median,
-            secondaryMedian = secondary.median,
-            absoluteDelta = absDelta,
-            relativeDeltaPct = relPct
-        )
+    /**
+     * Formats a markdown table row matching the Sec 9.1 evidence template columns
+     * (device/access/date left as placeholders for physical capture).
+     */
+    fun formatEvidenceRow(
+        summary: RepeatabilityBatchSummary,
+        deviceOs: String = "*TBD*",
+        accessPath: String = "*TBD*",
+        dateUtc: String = "—"
+    ): String {
+        fun mbps(spread: MetricSpread): String {
+            val median = spread.median ?: return "*n/a*"
+            val iqr = spread.iqr
+            val medianMbps = median / 1_000_000.0
+            return if (iqr != null) {
+                String.format(Locale.US, "%.2f / %.2f", medianMbps, iqr / 1_000_000.0)
+            } else {
+                String.format(Locale.US, "%.2f / *n/a*", medianMbps)
+            }
+        }
+
+        fun ms(spread: MetricSpread): String {
+            val median = spread.median ?: return "*n/a*"
+            val iqr = spread.iqr
+            return if (iqr != null) {
+                String.format(Locale.US, "%.1f / %.1f", median, iqr)
+            } else {
+                String.format(Locale.US, "%.1f / *n/a*", median)
+            }
+        }
+
+        fun msMedianOnly(spread: MetricSpread): String =
+            spread.median?.let { String.format(Locale.US, "%.1f", it) } ?: "*n/a*"
+
+        val anomalies = if (summary.anomalyFlags.isEmpty()) {
+            "none"
+        } else {
+            summary.anomalyFlags.joinToString(",") { it.name }
+        }
+
+        return listOf(
+            summary.batchId,
+            deviceOs,
+            accessPath,
+            "${summary.endpointId} (${summary.endpointRegion})",
+            summary.testMethodVersion,
+            summary.runCount.toString(),
+            mbps(summary.downloadBps),
+            mbps(summary.uploadBps),
+            ms(summary.latencyMs),
+            msMedianOnly(summary.jitterMs),
+            msMedianOnly(summary.dnsDurationMs),
+            anomalies,
+            dateUtc
+        ).joinToString(" | ", prefix = "| ", postfix = " |")
     }
 
-    private fun percentile(sorted: List<Double>, q: Double): Double {
-        if (sorted.size == 1) return sorted.first()
-        val pos = q * (sorted.size - 1)
-        val lower = pos.toInt()
-        val upper = (lower + 1).coerceAtMost(sorted.lastIndex)
-        val fraction = pos - lower
-        return sorted[lower] + fraction * (sorted[upper] - sorted[lower])
+    private fun delta(a: Double?, b: Double?): Double? =
+        if (a != null && b != null) a - b else null
+
+    /**
+     * Absolute relative median delta `|a - b| / max(|a|, |b|)` for bias magnitude checks.
+     * Returns null when either value is missing or both are zero.
+     */
+    fun relativeMedianDelta(a: Double?, b: Double?): Double? {
+        if (a == null || b == null) return null
+        val denom = maxOf(abs(a), abs(b))
+        if (denom == 0.0) return null
+        return abs(a - b) / denom
     }
 }

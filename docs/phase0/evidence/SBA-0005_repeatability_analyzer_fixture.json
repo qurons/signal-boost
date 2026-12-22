@@ -1,0 +1,45 @@
+{
+  "taskId": "SBA-0005",
+  "artifactType": "methodology_code_prototype_fixture",
+  "capturedAtUtc": "2026-12-21T05:00:00Z",
+  "methodVersion": "perf-1.0.0",
+  "note": "Synthetic K-run fixture validating RepeatabilityAnalyzer median/IQR/relativeSpread and cross-endpoint bias math. Physical REP-01..REP-04 device captures remain pending Gate G0.",
+  "primaryBatch": {
+    "batchId": "REP-SYN-01",
+    "endpointId": "ep-uz-tashkent-01",
+    "endpointRegion": "uz-central",
+    "runCount": 10,
+    "downloadBps": {
+      "median": 20000000.0,
+      "iqr": 3000000.0,
+      "min": 17000000.0,
+      "max": 24000000.0,
+      "relativeSpread": 0.15
+    },
+    "latencyMs": {
+      "median": 40.0,
+      "iqr": 3.0,
+      "min": 37.0,
+      "max": 45.0,
+      "relativeSpread": 0.075
+    }
+  },
+  "secondaryBatch": {
+    "batchId": "REP-SYN-02",
+    "endpointId": "ep-eu-frankfurt-01",
+    "endpointRegion": "eu-central",
+    "runCount": 5,
+    "downloadBps": {
+      "median": 12150000.0,
+      "note": "Illustrative secondary-endpoint median for bias isolation (RETEST_SECOND_ENDPOINT)"
+    },
+    "latencyMs": {
+      "median": 72.0
+    }
+  },
+  "acceptance": {
+    "codePrototype": "PASS",
+    "unitTests": ":mobile:measurement:test",
+    "physicalDeviceMatrix": "PENDING"
+  }
+}

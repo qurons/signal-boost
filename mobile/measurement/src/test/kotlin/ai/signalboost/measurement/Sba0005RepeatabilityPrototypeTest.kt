@@ -23,9 +23,9 @@ data class Sba0005PrototypeEvidence(
     val taskId: String = "SBA-0005",
     val environment: String,
     val methodVersion: String = "perf-1.0.0",
-    val primaryBatch: RepeatabilityBatchSummary,
-    val secondaryBatch: RepeatabilityBatchSummary,
-    val endpointBias: EndpointBiasComparison,
+    val primaryBatch: PrototypeBatchSummary,
+    val secondaryBatch: PrototypeBatchSummary,
+    val endpointBias: PrototypeEndpointBias,
     val notes: String
 )
 
@@ -82,8 +82,8 @@ class Sba0005RepeatabilityPrototypeTest {
             )
         }
 
-        val primarySummary = RepeatabilityAnalyzer.summarizeBatch("REP-UNIT-01", primaryRuns)
-        val secondarySummary = RepeatabilityAnalyzer.summarizeBatch("REP-UNIT-02", secondaryRuns)
+        val primarySummary = PrototypeRepeatabilityAnalyzer.summarizeBatch("REP-UNIT-01", primaryRuns)
+        val secondarySummary = PrototypeRepeatabilityAnalyzer.summarizeBatch("REP-UNIT-02", secondaryRuns)
 
         assertEquals(5, primarySummary.totalRuns)
         assertEquals(5, primarySummary.completedRuns)
@@ -99,7 +99,7 @@ class Sba0005RepeatabilityPrototypeTest {
         assertEquals(20.0, rtt.iqr, 1e-6)
         assertEquals(20.0 / 30.0, rtt.relativeSpread!!, 1e-6)
 
-        val bias = RepeatabilityAnalyzer.compareEndpoints(primarySummary, secondarySummary)
+        val bias = PrototypeRepeatabilityAnalyzer.compareEndpoints(primarySummary, secondarySummary)
         val latencyDelta = bias.latencyMsDelta!!
         assertEquals(30.0, latencyDelta.primaryMedian, 1e-6)
         assertEquals(60.0, latencyDelta.secondaryMedian, 1e-6)
@@ -139,7 +139,8 @@ class Sba0005RepeatabilityPrototypeTest {
                 rttSampleCount = 10,
                 rttTimeoutMs = 2_000L,
                 dnsProbeHost = "localhost",
-                maxDurationMs = 15_000L
+                maxDurationMs = 15_000L,
+                warmUpMs = 0L
             )
 
             val primaryRuns = (1..10).map { idx ->
@@ -171,9 +172,9 @@ class Sba0005RepeatabilityPrototypeTest {
                 assertEquals(10, run.latencySampleCount)
             }
 
-            val primarySummary = RepeatabilityAnalyzer.summarizeBatch("REP-JVM-01", primaryRuns)
-            val secondarySummary = RepeatabilityAnalyzer.summarizeBatch("REP-JVM-02", secondaryRuns)
-            val bias = RepeatabilityAnalyzer.compareEndpoints(primarySummary, secondarySummary)
+            val primarySummary = PrototypeRepeatabilityAnalyzer.summarizeBatch("REP-JVM-01", primaryRuns)
+            val secondarySummary = PrototypeRepeatabilityAnalyzer.summarizeBatch("REP-JVM-02", secondaryRuns)
+            val bias = PrototypeRepeatabilityAnalyzer.compareEndpoints(primarySummary, secondarySummary)
 
             assertNotNull(primarySummary.downloadMbps)
             assertNotNull(primarySummary.uploadMbps)
