@@ -5,5 +5,6 @@ plugins {
 kotlin { jvmToolchain(21) }
 dependencies {
     api(project(":shared:domain"))
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }

@@ -1,5 +1,6 @@
 package ai.signalboost.backend.crowd
 
+import ai.signalboost.consent.LocationPrivacyGuard
 import ai.signalboost.contracts.ConfidenceBand
 import ai.signalboost.contracts.NetworkTransport
 import ai.signalboost.contracts.RadioTechnology
@@ -91,11 +92,12 @@ data class CrowdAggregationResult(
     val publicTiles: List<PublicCrowdTile>,
     val suppressedCohortCount: Int,
     val suppressionReasons: Map<SuppressionReason, Int>,
-    val rejectedNonConsentedCount: Int
+    val rejectedNonConsentedCount: Int,
+    val rejectedInvalidLocationCount: Int = 0
 )
 
 /**
- * V2 spatial aggregation and cohort suppression engine (`FR-CROWD-003`, `FR-CROWD-005`).
+ * V2 spatial aggregation and cohort suppression engine (`FR-CROWD-002`, `FR-CROWD-003`, `FR-CROWD-005`).
  *
  * Activation in production remains gated behind V2 Privacy Gate approval and
  * `signalboost.crowd.upload-enabled=true` (`ADR-005`).
@@ -113,10 +115,15 @@ class CrowdAggregationEngine(
 
     fun aggregate(contributions: List<CrowdContribution>): CrowdAggregationResult {
         var rejectedNonConsented = 0
+        var rejectedInvalidLocation = 0
         val consentedUniqueSessions = linkedMapOf<String, CrowdContribution>()
         for (item in contributions) {
             if (!item.consentGranted) {
                 rejectedNonConsented++
+                continue
+            }
+            if (!LocationPrivacyGuard.isValidCoarseCellId(item.coarseCellId)) {
+                rejectedInvalidLocation++
                 continue
             }
             // Deduplicate by sessionId so repeated uploads from the same session cannot inflate counts
@@ -176,7 +183,8 @@ class CrowdAggregationEngine(
             publicTiles = publicTiles.sortedBy { "${it.coarseCellId}:${it.timeBucket}:${it.transport}" },
             suppressedCohortCount = suppressedCount,
             suppressionReasons = reasonCounts,
-            rejectedNonConsentedCount = rejectedNonConsented
+            rejectedNonConsentedCount = rejectedNonConsented,
+            rejectedInvalidLocationCount = rejectedInvalidLocation
         )
     }
 
