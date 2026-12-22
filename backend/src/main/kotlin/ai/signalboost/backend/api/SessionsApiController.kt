@@ -319,4 +319,50 @@ class SessionsApiController(
             "correlationId" to CorrelationContext.current()
         )
     }
+
+    @GetMapping("/{id}/baseline")
+    fun getPersonalBaseline(
+        @PathVariable id: String,
+        @RequestParam(defaultValue = "false") matchRadioTechnology: Boolean,
+        @RequestParam(defaultValue = "3") minSessions: Int
+    ): Map<String, Any?> {
+        val eval = service.evaluatePersonalBaseline(id, matchRadioTechnology, minSessions)
+        return mapOf(
+            "sessionId" to eval.sessionId,
+            "baselineVersion" to eval.profile.baselineVersion,
+            "status" to eval.profile.status.name,
+            "transport" to eval.profile.transport.name,
+            "radioTechnology" to eval.profile.radioTechnology?.name,
+            "sessionCount" to eval.profile.sessionCount,
+            "minSessionsRequired" to eval.profile.minSessionsRequired,
+            "confidence" to eval.profile.confidence.name,
+            "methodComparability" to eval.methodComparability.name,
+            "deviation" to eval.deviation.name,
+            "profile" to eval.profile,
+            "deltas" to mapOf(
+                "downloadDeltaPct" to eval.downloadDeltaPct,
+                "uploadDeltaPct" to eval.uploadDeltaPct,
+                "latencyDeltaMs" to eval.latencyDeltaMs,
+                "signalDeltaDbm" to eval.signalDeltaDbm
+            ),
+            "notes" to eval.notes,
+            "correlationId" to CorrelationContext.current()
+        )
+    }
+
+    @GetMapping("/{id}/endpoints-comparison")
+    fun getMultiEndpointComparison(@PathVariable id: String): Map<String, Any?> {
+        val result = service.compareEndpoints(id)
+        return mapOf(
+            "engineVersion" to result.engineVersion,
+            "sessionId" to result.sessionId,
+            "verdict" to result.verdict.name,
+            "confidence" to result.confidence.name,
+            "endpoints" to result.endpoints,
+            "downloadRatioMaxToMin" to result.downloadRatioMaxToMin,
+            "latencySpreadMs" to result.latencySpreadMs,
+            "notes" to result.notes,
+            "correlationId" to CorrelationContext.current()
+        )
+    }
 }

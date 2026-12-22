@@ -18,6 +18,10 @@ import ai.signalboost.contracts.PerformanceMeasurement
 import ai.signalboost.contracts.Platform
 import ai.signalboost.contracts.RadioTechnology
 import ai.signalboost.diagnostics.DeterministicRuleEngine
+import ai.signalboost.diagnostics.MultiEndpointComparisonEngine
+import ai.signalboost.diagnostics.MultiEndpointComparisonResult
+import ai.signalboost.diagnostics.PersonalBaselineEngine
+import ai.signalboost.diagnostics.PersonalBaselineEvaluation
 import ai.signalboost.diagnostics.RetestComparisonEngine
 import ai.signalboost.domain.DiagnosticReport
 import ai.signalboost.domain.DiagnosticSession
@@ -198,6 +202,27 @@ class SignalBoostBackendService @Autowired constructor(
         val latest = requireSession(baselineSessionId)
         sessionRepository.saveSession(latest.copy(comparisons = latest.comparisons + comparison))
         return comparison
+    }
+
+    fun evaluatePersonalBaseline(
+        sessionId: String,
+        matchRadioTechnology: Boolean = false,
+        minSessions: Int = PersonalBaselineEngine.DEFAULT_MIN_SESSIONS
+    ): PersonalBaselineEvaluation {
+        val safeMinSessions = minSessions.coerceIn(1, 50)
+        val current = requireSession(sessionId).session
+        val history = sessionRepository.listAll().map { it.session }
+        return PersonalBaselineEngine.evaluateAgainstBaseline(
+            current = current,
+            history = history,
+            matchRadioTechnology = matchRadioTechnology,
+            minSessions = safeMinSessions
+        )
+    }
+
+    fun compareEndpoints(sessionId: String): MultiEndpointComparisonResult {
+        val current = requireSession(sessionId).session
+        return MultiEndpointComparisonEngine.compare(current)
     }
 
     fun getSession(sessionId: String): BackendSessionRecord = requireSession(sessionId)
