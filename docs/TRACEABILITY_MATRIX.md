@@ -2,7 +2,7 @@
 
 **Source:** `SignalDoc/03_SRS_TZ.md` (v2.0.0)  
 **Maintainer:** AG-00 / AG-02 / AG-14 / AG-15  
-**Updated:** 2026-12-19  
+**Updated:** 2026-12-22  
 **Status Vocabulary:** `NOT_STARTED`, `IN_SPIKE`, `CONTRACTED`, `IN_PROGRESS`, `IMPLEMENTED_PENDING_GATE`, `PASS`, `FAIL`, `BLOCKED`, `WAIVED`
 
 > **Gate Note:** Items marked `IMPLEMENTED_PENDING_GATE` have working module code/contracts in place and await the Orchestrator unified build/test gate and/or physical-device Gate G0/G3 sign-off. Items marked `PASS` have already been verified against automated test suites (`SBA-0001` capability probe, `GOLDEN_DATASET_V1` 12/12 cases, consent state machine, or CI contract guards).
@@ -15,7 +15,7 @@
 |---|---|---|---|---|---|---|---|
 | FR-ID-001 | Core local diagnostics without account | `:shared:diagnostics`, `:shared:history`, `:mobile:androidApp` | AG-06 | Offline anonymous quick diagnosis E2E | IMPLEMENTED_PENDING_GATE | `shared/diagnostics/`, `shared/history/`, `mobile/androidApp/` | MVP P0 |
 | FR-ID-002 | Account creation optional until cloud feature | `:shared:consent`, `:mobile:androidApp`, `:backend` | AG-06 | Onboarding & sync gate test | IMPLEMENTED_PENDING_GATE | `shared/consent/src/main/kotlin/ai/signalboost/consent/ConsentStateMachine.kt`, `mobile/androidApp/`, `backend/` | MVP P0 |
-| FR-ID-003 | Auth tokens stored in platform secure storage | `:mobile:androidApp`, `iosApp` (deferred) | AG-05 | Keystore/Keychain unit & instrumentation test | IN_PROGRESS | `docs/adr/ADR-004-local-first-diagnosis.md` (anonymous offline MVP; OIDC secure storage gated on cloud sync) | MVP P0 |
+| FR-ID-003 | Auth tokens stored in platform secure storage | `:mobile:androidApp`, `:shared:networking`, `iosApp` (deferred) | AG-05 | AES-256/GCM Keystore store wired + `AndroidKeystoreTokenStoreTest` & `SignalBoostApiClientTest`; Keystore device instrumentation pending Gate G3 | IMPLEMENTED_PENDING_GATE | `mobile/androidApp/src/main/kotlin/ai/signalboost/app/platform/AndroidKeystoreTokenStore.kt`, `mobile/androidApp/src/test/kotlin/ai/signalboost/app/platform/AndroidKeystoreTokenStoreTest.kt`, `shared/networking/src/test/kotlin/ai/signalboost/networking/SignalBoostApiClientTest.kt` | MVP P0 |
 | FR-ID-004 | Account deletion and data export available | `:backend` | AG-09 | `DELETE /api/v1/me/data` & export integration test | IMPLEMENTED_PENDING_GATE | `backend/openapi/openapi.yaml`, `backend/src/main/kotlin/ai/signalboost/backend/api/SessionsApiController.kt` | MVP P0 |
 | FR-CAP-001 | Explain each permission before system prompt | `:mobile:androidApp`, `spikes/android-capability-probe` | AG-08 | Permission education UI test | IMPLEMENTED_PENDING_GATE | `mobile/androidApp/`, `spikes/android-capability-probe/` | MVP P0 |
 | FR-CAP-002 | Request minimum necessary permission | `:mobile:androidApp`, `.github/workflows/ci.yml` | AG-05 | Manifest & runtime permission audit (zero `ACCESS_BACKGROUND_LOCATION`) | IMPLEMENTED_PENDING_GATE | `spikes/android-capability-probe/app/src/main/AndroidManifest.xml`, `mobile/androidApp/`, `.github/workflows/ci.yml` | MVP P0 |

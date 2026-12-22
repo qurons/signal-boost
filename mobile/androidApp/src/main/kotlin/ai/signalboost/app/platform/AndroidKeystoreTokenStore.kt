@@ -47,20 +47,14 @@ class AndroidKeystoreTokenStore(
             val encoded = prefs.getString(KEY_ENCRYPTED_TOKEN, null) ?: return@withContext null
             try {
                 val combined = Base64.decode(encoded, Base64.NO_WRAP)
-                if (combined.size <= GCM_IV_LENGTH_BYTES) {
-                    clearLocked()
-                    return@withContext null
-                }
-                val iv = combined.copyOfRange(0, GCM_IV_LENGTH_BYTES)
-                val ciphertext = combined.copyOfRange(GCM_IV_LENGTH_BYTES, combined.size)
                 val secretKey = loadExistingSecretKey() ?: run {
                     clearLocked()
                     return@withContext null
                 }
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
-                val plaintextBytes = cipher.doFinal(ciphertext)
-                String(plaintextBytes, Charsets.UTF_8)
+                AesGcmTokenEnvelope.decrypt(combined, secretKey) ?: run {
+                    clearLocked()
+                    null
+                }
             } catch (_: GeneralSecurityException) {
                 clearLocked()
                 null
@@ -78,13 +72,7 @@ class AndroidKeystoreTokenStore(
                 return@withContext
             }
             val secretKey = getOrCreateSecretKey()
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-            val iv = cipher.iv
-            val ciphertext = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-            val combined = ByteArray(iv.size + ciphertext.size)
-            System.arraycopy(iv, 0, combined, 0, iv.size)
-            System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
+            val combined = AesGcmTokenEnvelope.encrypt(token, secretKey)
             val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
             prefs.edit().putString(KEY_ENCRYPTED_TOKEN, encoded).apply()
         }
@@ -119,5 +107,39 @@ class AndroidKeystoreTokenStore(
             .build()
         keyGenerator.init(spec)
         return keyGenerator.generateKey()
+    }
+}
+
+/**
+ * Pure-JVM AES-256/GCM/NoPadding envelope helper shared by [AndroidKeystoreTokenStore]
+ * and JVM unit tests (`FR-ID-003`).
+ */
+internal object AesGcmTokenEnvelope {
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val GCM_IV_LENGTH_BYTES = 12
+    private const val GCM_TAG_LENGTH_BITS = 128
+
+    fun encrypt(plaintext: String, secretKey: SecretKey): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(iv.size + ciphertext.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
+        return combined
+    }
+
+    fun decrypt(combined: ByteArray, secretKey: SecretKey): String? {
+        if (combined.size <= GCM_IV_LENGTH_BYTES) return null
+        val iv = combined.copyOfRange(0, GCM_IV_LENGTH_BYTES)
+        val ciphertext = combined.copyOfRange(GCM_IV_LENGTH_BYTES, combined.size)
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (_: GeneralSecurityException) {
+            null
+        }
     }
 }
