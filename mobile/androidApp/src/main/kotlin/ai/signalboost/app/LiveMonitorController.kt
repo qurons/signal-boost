@@ -143,18 +143,20 @@ class LiveMonitorController(
                         delayFn(waitMs)
                     }
 
-                    // Hard time cap reached cleanly
-                    emitState(
-                        LiveMonitorState(
-                            isRunning = false,
-                            sampleCount = sampleCount,
-                            latestSnapshot = latestSnapshot,
-                            elapsedSeconds = maxDurationSeconds,
-                            remainingSeconds = 0,
-                            maxDurationSeconds = maxDurationSeconds,
-                            stoppedByCap = true
+                    if (currentCoroutineContext().isActive) {
+                        // Hard time cap reached cleanly
+                        emitState(
+                            LiveMonitorState(
+                                isRunning = false,
+                                sampleCount = sampleCount,
+                                latestSnapshot = latestSnapshot,
+                                elapsedSeconds = maxDurationSeconds,
+                                remainingSeconds = 0,
+                                maxDurationSeconds = maxDurationSeconds,
+                                stoppedByCap = true
+                            )
                         )
-                    )
+                    }
                 } catch (_: CancellationException) {
                     // Explicit stop() or scope cancellation; stop() already emitted stopped state.
                 } finally {
