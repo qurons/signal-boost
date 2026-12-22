@@ -1,0 +1,174 @@
+{
+    "environment": "Windows JVM (JDK 21.0.9), local HttpServer loopbacks (12ms vs 45ms RTT)",
+    "primaryBatch": {
+        "batchId": "REP-JVM-01",
+        "endpointId": "ep-local-primary",
+        "endpointRegion": "uz-central-sim",
+        "testMethodVersion": "perf-1.0.0",
+        "totalRuns": 10,
+        "completedRuns": 10,
+        "validRuns": 10,
+        "downloadMbps": {
+            "sampleCount": 10,
+            "min": 2048.0,
+            "p25": 2048.0,
+            "median": 2048.0,
+            "p75": 2048.0,
+            "iqr": 0.0,
+            "max": 2048.0,
+            "relativeSpread": 0.0
+        },
+        "uploadMbps": {
+            "sampleCount": 10,
+            "min": 64.0,
+            "p25": 82.34964975,
+            "median": 97.7454545,
+            "p75": 110.93333275,
+            "iqr": 28.583683000000008,
+            "max": 146.285714,
+            "relativeSpread": 0.29242979273271485
+        },
+        "latencyMs": {
+            "sampleCount": 10,
+            "min": 13.442450000000001,
+            "p25": 13.67147525,
+            "median": 13.7382495,
+            "p75": 13.923749625,
+            "iqr": 0.25227437499999894,
+            "max": 15.01925,
+            "relativeSpread": 0.018362919890194083
+        },
+        "jitterMs": {
+            "sampleCount": 10,
+            "min": 0.31088866666666704,
+            "p25": 0.5366305000000001,
+            "median": 0.7070168333333335,
+            "p75": 0.8338833611111114,
+            "iqr": 0.29725286111111127,
+            "max": 3.902299999999999,
+            "relativeSpread": 0.42043250895409306
+        },
+        "dnsDurationMs": {
+            "sampleCount": 10,
+            "min": 0.0134,
+            "p25": 0.01677425,
+            "median": 0.0221,
+            "p75": 0.024849749999999997,
+            "iqr": 0.008075499999999996,
+            "max": 4.0931,
+            "relativeSpread": 0.3654072398190043
+        },
+        "totalBytesTransferred": 3840000,
+        "maxSingleRunBytes": 384000,
+        "flagCounts": {
+            "VALID": 10
+        },
+        "statusCounts": {
+            "COMPLETED": 10
+        }
+    },
+    "secondaryBatch": {
+        "batchId": "REP-JVM-02",
+        "endpointId": "ep-local-secondary",
+        "endpointRegion": "eu-central-sim",
+        "testMethodVersion": "perf-1.0.0",
+        "totalRuns": 5,
+        "completedRuns": 5,
+        "validRuns": 5,
+        "downloadMbps": {
+            "sampleCount": 5,
+            "min": 2048.0,
+            "p25": 2048.0,
+            "median": 2048.0,
+            "p75": 2048.0,
+            "iqr": 0.0,
+            "max": 2048.0,
+            "relativeSpread": 0.0
+        },
+        "uploadMbps": {
+            "sampleCount": 5,
+            "min": 78.76923,
+            "p25": 93.090909,
+            "median": 146.285714,
+            "p75": 170.666666,
+            "iqr": 77.575757,
+            "max": 341.333333,
+            "relativeSpread": 0.5303030274029356
+        },
+        "latencyMs": {
+            "sampleCount": 5,
+            "min": 46.5035505,
+            "p25": 46.50685,
+            "median": 46.58345,
+            "p75": 46.6625495,
+            "iqr": 0.15569949999999722,
+            "max": 46.6813505,
+            "relativeSpread": 0.0033423780334002145
+        },
+        "jitterMs": {
+            "sampleCount": 5,
+            "min": 0.410511000000002,
+            "p25": 0.5083999999999994,
+            "median": 0.6574005555555568,
+            "p75": 0.8927556666666676,
+            "iqr": 0.3843556666666682,
+            "max": 0.9223997777777776,
+            "relativeSpread": 0.5846597837780294
+        },
+        "dnsDurationMs": {
+            "sampleCount": 5,
+            "min": 0.0157,
+            "p25": 0.0164,
+            "median": 0.0172,
+            "p75": 0.0195,
+            "iqr": 0.0030999999999999986,
+            "max": 0.0223,
+            "relativeSpread": 0.18023255813953482
+        },
+        "totalBytesTransferred": 1920000,
+        "maxSingleRunBytes": 384000,
+        "flagCounts": {
+            "VALID": 5
+        },
+        "statusCounts": {
+            "COMPLETED": 5
+        }
+    },
+    "endpointBias": {
+        "primaryBatchId": "REP-JVM-01",
+        "secondaryBatchId": "REP-JVM-02",
+        "primaryEndpointId": "ep-local-primary",
+        "secondaryEndpointId": "ep-local-secondary",
+        "downloadMbpsDelta": {
+            "primaryMedian": 2048.0,
+            "secondaryMedian": 2048.0,
+            "absoluteDelta": 0.0,
+            "relativeDeltaPct": 0.0
+        },
+        "uploadMbpsDelta": {
+            "primaryMedian": 97.7454545,
+            "secondaryMedian": 146.285714,
+            "absoluteDelta": 48.54025950000002,
+            "relativeDeltaPct": 49.65986372287012
+        },
+        "latencyMsDelta": {
+            "primaryMedian": 13.7382495,
+            "secondaryMedian": 46.58345,
+            "absoluteDelta": 32.8452005,
+            "relativeDeltaPct": 239.0784975917055
+        },
+        "jitterMsDelta": {
+            "primaryMedian": 0.7070168333333335,
+            "secondaryMedian": 0.6574005555555568,
+            "absoluteDelta": -0.049616277777776774,
+            "relativeDeltaPct": -7.017693983869328
+        },
+        "dnsDurationMsDelta": {
+            "primaryMedian": 0.0221,
+            "secondaryMedian": 0.0172,
+            "absoluteDelta": -0.004900000000000002,
+            "relativeDeltaPct": -22.17194570135747
+        }
+    },
+    "notes": "Prototype verification of JvmHttpProbeTransport + PerformanceMeasurementEngine + RepeatabilityAnalyzer with K=10 primary and K=5 secondary runs; physical OEM cellular/Wi-Fi batches REP-01..REP-04 remain gated on SBA-0002 physical devices."
+}

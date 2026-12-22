@@ -4,7 +4,7 @@
 **Owner:** AG-12 (Measurement Engineer) / AG-05 (Android Platform Engineer) / AG-14 (QA)  
 **Sources:** `SignalDoc/11_MEASUREMENT_METHODOLOGY.md`, `SignalDoc/04_NETWORK_DOMAIN_SPEC.md`, `docs/contracts/RULES_CATALOG_V1.md`, `docs/phase0/G0_FEASIBILITY_PLAN.md`  
 **Implementation Module:** `:mobile:measurement` + `:shared:measurement-contracts`  
-**Status:** PLAN_COMPLETE (Code prototype implemented in `:mobile:measurement`; physical device repeatability & battery/data benchmarks pending G0 device access)
+**Status:** PROTOTYPE_BASELINE_DONE 2026-12-22 (Code prototype + `RepeatabilityAnalyzer` + local HTTP `K=10`/`K=5` repeatability & bias evidence in `docs/phase0/evidence/SBA-0005_jvm_http_prototype.json`; physical device repeatability `REP-01..REP-04` & `SBA-0006` battery/data benchmarks pending G0 device access)
 
 > **Core Measurement Principle (M-Lab NDT):** Application-level throughput and latency are properties of the full end-to-end test path (device, OS, access link, core/peering, and test server), never a pure measurement of the radio link or operator alone.
 
@@ -152,6 +152,8 @@ Before exiting Gate G0, run the controlled repeatability suite across at least *
 
 | Run Batch ID | Device / OS | Access Path (Carrier / Wi-Fi) | Endpoint ID & Region | Method Version | Runs (`K`) | Download Median (Mbps) / IQR | Upload Median (Mbps) / IQR | RTT Median (ms) / IQR | Jitter Median (ms) | DNS Median (ms) | Anomalies / Flags | Date (UTC) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `REP-JVM-01` | Windows JVM (JDK 21.0.9) | Local HTTP loopback (12 ms RTT sim) | `ep-local-primary` (`uz-central-sim`) | `perf-1.0.0` | 10 | 2048.0 / 0.0 | 97.75 / 28.58 | 13.74 / 0.25 | 0.71 | 0.022 | `VALID: 10` (0 errors) | 2026-12-22 |
+| `REP-JVM-02` | Windows JVM (JDK 21.0.9) | Local HTTP loopback (45 ms RTT sim) | `ep-local-secondary` (`eu-central-sim`) | `perf-1.0.0` | 5 | 2048.0 / 0.0 | 146.29 / 77.58 | 46.58 / 0.16 | 0.66 | 0.017 | `VALID: 5` (bias `+32.85 ms` RTT) | 2026-12-22 |
 | `REP-01` | *TBD (Pixel)* | *TBD (LTE/5G)* | *primary* | `perf-1.0.0` | 10 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |
 | `REP-02` | *TBD (Pixel)* | *TBD (LTE/5G)* | *secondary* | `perf-1.0.0` | 5 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |
 | `REP-03` | *TBD (Samsung)* | *TBD (Wi-Fi 5GHz)* | *primary* | `perf-1.0.0` | 10 | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | — |

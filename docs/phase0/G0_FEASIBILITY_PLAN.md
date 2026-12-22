@@ -2,7 +2,7 @@
 
 **Source:** `SignalDoc/00_MASTER_CONTROL.md` (Section 10 — G0), `SignalDoc/21_IMPLEMENTATION_BACKLOG.md` (`EPIC-00`)  
 **Status:** IN_PROGRESS  
-**Updated:** 2026-12-19
+**Updated:** 2026-12-22
 
 > **Gate Rule:** No full MVP feature implementation may proceed to G3 until G0 evidence is reviewed and accepted by the Product Owner and Architecture Owner.
 
@@ -26,7 +26,7 @@
 | `SBA-0002` | Device / OEM Matrix Validation | AG-05 / AG-14 | `docs/phase0/OEM_DEVICE_MATRIX.md` | EMULATOR BASELINE DONE 2026-12-19 (DEV-00 P0–P2 PASS, evidence in `docs/phase0/evidence/`); physical OEM devices pending |
 | `SBA-0003` | Android Permission Behavior Review | AG-05 / AG-13 | `docs/phase0/PERMISSION_BEHAVIOR_REVIEW.md` | REVIEW_COMPLETE 2026-12-19 (physical-device confirmation pending `SBA-0002`) |
 | `SBA-0004` | iOS Public API Capability Spike | AG-07 | `docs/phase0/IOS_CAPABILITY_SPIKE.md` | DRAFTED (code spike needs macOS/Xcode) |
-| `SBA-0005` | Speed/Latency/DNS Methodology Prototype | AG-12 | `docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` | NEXT |
+| `SBA-0005` | Speed/Latency/DNS Methodology Prototype | AG-12 | `docs/phase0/MEASUREMENT_PROTOTYPE_PLAN.md` | PROTOTYPE_BASELINE_DONE 2026-12-22 (`RepeatabilityAnalyzer` + local HTTP `K=10`/`K=5` evidence in `docs/phase0/evidence/SBA-0005_jvm_http_prototype.json`; physical OEM runs `REP-01..REP-04` pending `SBA-0002`) |
 | `SBA-0006` | Battery & Data Consumption Benchmark | AG-05 / AG-12 | `docs/phase0/OEM_DEVICE_MATRIX.md` | BLOCKED (needs real device run) |
 | `SBA-0007` | Competitor Hands-On Audit | Product / AG-01 | `SignalDoc/02_COMPETITIVE_INTELLIGENCE.md` protocol | BACKLOG (human product research) |
 
@@ -38,6 +38,6 @@
 - [x] `SBA-0001` Android Capability Probe compiles (`app-debug.apk`), passes 6/6 fake-gateway unit tests, and produces canonical JSON report
 - [x] `SBA-0002` Emulator baseline tested (DEV-00, P0–P2 permission states, 2026-12-19)
 - [ ] `SBA-0002` Physical OEM devices tested (minimum: Pixel, Samsung, Xiaomi/Redmi, Dual-SIM, LTE & 5G)
-- [ ] `SBA-0005` Measurement repeatability & endpoint bias prototype measured
+- [x] `SBA-0005` Measurement repeatability & endpoint bias prototype measured (JVM HTTP baseline `REP-JVM-01`/`REP-JVM-02` 2026-12-22; physical OEM batches `REP-01..REP-04` pending `SBA-0002`)
 - [ ] `SBA-0006` Battery and MB-per-diagnosis budget verified
 - [ ] Human Product Owner & Architecture Owner sign off Gate G0
