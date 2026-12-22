@@ -276,6 +276,64 @@ paths:
         default:
           $ref: "#/components/responses/ErrorResponse"
 
+  /sessions/{id}/baseline:
+    get:
+      tags: [Diagnostics]
+      operationId: getSessionBaseline
+      summary: Evaluate a session against the user's personal historical baseline
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - name: matchRadioTechnology
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: minSessions
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 3
+      responses:
+        "200":
+          description: Personal baseline profile and current session deviation
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalBaselineResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+  /sessions/{id}/endpoints-comparison:
+    get:
+      tags: [Diagnostics]
+      operationId: getSessionEndpointsComparison
+      summary: Compare measurements across multiple endpoints within a session
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: Multi-endpoint consistency and path-bias verdict
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultiEndpointComparisonResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
   /rules/metadata:
     get:
       tags: [Rules]
@@ -961,4 +1019,107 @@ components:
         deletionId: { type: string, format: uuid }
         status: { type: string, enum: [ACCEPTED, PROCESSING, COMPLETED] }
         requestedAt: { type: string, format: date-time }
+        correlationId: { type: string, format: uuid }
+
+    MetricBaselineSummaryDto:
+      type: object
+      required: [sampleCount, median, p25, p75]
+      properties:
+        sampleCount: { type: integer }
+        median: { type: number }
+        p25: { type: number }
+        p75: { type: number }
+
+    PersonalBaselineProfileDto:
+      type: object
+      required: [baselineVersion, transport, status, sessionCount, minSessionsRequired, confidence]
+      properties:
+        baselineVersion: { type: string }
+        transport: { $ref: "#/components/schemas/NetworkTransport" }
+        radioTechnology: { type: ["string", "null"] }
+        status: { type: string, enum: [READY, INSUFFICIENT_HISTORY] }
+        sessionCount: { type: integer }
+        minSessionsRequired: { type: integer }
+        confidence: { $ref: "#/components/schemas/ConfidenceBand" }
+        downloadMbps:
+          oneOf:
+            - $ref: "#/components/schemas/MetricBaselineSummaryDto"
+            - type: "null"
+        uploadMbps:
+          oneOf:
+            - $ref: "#/components/schemas/MetricBaselineSummaryDto"
+            - type: "null"
+        latencyMs:
+          oneOf:
+            - $ref: "#/components/schemas/MetricBaselineSummaryDto"
+            - type: "null"
+        signalDbm:
+          oneOf:
+            - $ref: "#/components/schemas/MetricBaselineSummaryDto"
+            - type: "null"
+        distinctEndpoints:
+          type: array
+          items: { type: string }
+        distinctMethodVersions:
+          type: array
+          items: { type: string }
+        caveats:
+          type: array
+          items: { type: string }
+
+    PersonalBaselineResponse:
+      type: object
+      required: [sessionId, baselineVersion, status, transport, sessionCount, minSessionsRequired, confidence, methodComparability, deviation, profile, deltas, notes, correlationId]
+      properties:
+        sessionId: { type: string }
+        baselineVersion: { type: string }
+        status: { type: string, enum: [READY, INSUFFICIENT_HISTORY] }
+        transport: { $ref: "#/components/schemas/NetworkTransport" }
+        radioTechnology: { type: ["string", "null"] }
+        sessionCount: { type: integer }
+        minSessionsRequired: { type: integer }
+        confidence: { $ref: "#/components/schemas/ConfidenceBand" }
+        methodComparability: { type: string, enum: [COMPARABLE, PARTIALLY_COMPARABLE, NOT_COMPARABLE] }
+        deviation: { type: string, enum: [BETTER_THAN_USUAL, TYPICAL, WORSE_THAN_USUAL, INSUFFICIENT_HISTORY, NOT_COMPARABLE] }
+        profile: { $ref: "#/components/schemas/PersonalBaselineProfileDto" }
+        deltas:
+          type: object
+          properties:
+            downloadDeltaPct: { type: ["number", "null"] }
+            uploadDeltaPct: { type: ["number", "null"] }
+            latencyDeltaMs: { type: ["number", "null"] }
+            signalDeltaDbm: { type: ["number", "null"] }
+        notes:
+          type: array
+          items: { type: string }
+        correlationId: { type: string, format: uuid }
+
+    EndpointMeasurementSummaryDto:
+      type: object
+      required: [endpointId, endpointRegion, protocol, testMethodVersion]
+      properties:
+        endpointId: { type: string }
+        endpointRegion: { type: string }
+        protocol: { type: string }
+        testMethodVersion: { type: string }
+        downloadMbps: { type: ["number", "null"] }
+        uploadMbps: { type: ["number", "null"] }
+        latencyMs: { type: ["number", "null"] }
+
+    MultiEndpointComparisonResponse:
+      type: object
+      required: [engineVersion, sessionId, verdict, confidence, endpoints, notes, correlationId]
+      properties:
+        engineVersion: { type: string }
+        sessionId: { type: string }
+        verdict: { type: string, enum: [CONSISTENT_ACROSS_ENDPOINTS, ACCESS_NETWORK_OR_LOCAL_BOTTLENECK, REMOTE_PATH_OR_ENDPOINT_BIAS, INSUFFICIENT_ENDPOINTS] }
+        confidence: { $ref: "#/components/schemas/ConfidenceBand" }
+        endpoints:
+          type: array
+          items: { $ref: "#/components/schemas/EndpointMeasurementSummaryDto" }
+        downloadRatioMaxToMin: { type: ["number", "null"] }
+        latencySpreadMs: { type: ["number", "null"] }
+        notes:
+          type: array
+          items: { type: string }
         correlationId: { type: string, format: uuid }

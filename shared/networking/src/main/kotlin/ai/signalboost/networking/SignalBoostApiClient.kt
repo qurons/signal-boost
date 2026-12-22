@@ -53,6 +53,82 @@ data class RemoteAppConfig(
     val correlationId: String? = null
 )
 
+@Serializable
+data class RemoteMetricBaselineSummary(
+    val sampleCount: Int,
+    val median: Double,
+    val p25: Double,
+    val p75: Double
+)
+
+@Serializable
+data class RemotePersonalBaselineProfile(
+    val baselineVersion: String,
+    val transport: NetworkTransport,
+    val radioTechnology: RadioTechnology? = null,
+    val status: String,
+    val sessionCount: Int,
+    val minSessionsRequired: Int,
+    val confidence: ConfidenceBand,
+    val downloadMbps: RemoteMetricBaselineSummary? = null,
+    val uploadMbps: RemoteMetricBaselineSummary? = null,
+    val latencyMs: RemoteMetricBaselineSummary? = null,
+    val signalDbm: RemoteMetricBaselineSummary? = null,
+    val distinctEndpoints: Set<String> = emptySet(),
+    val distinctMethodVersions: Set<String> = emptySet(),
+    val caveats: List<String> = emptyList()
+)
+
+@Serializable
+data class RemotePersonalBaselineDeltas(
+    val downloadDeltaPct: Double? = null,
+    val uploadDeltaPct: Double? = null,
+    val latencyDeltaMs: Double? = null,
+    val signalDeltaDbm: Double? = null
+)
+
+@Serializable
+data class RemotePersonalBaselineResponse(
+    val sessionId: String,
+    val baselineVersion: String,
+    val status: String,
+    val transport: NetworkTransport,
+    val radioTechnology: RadioTechnology? = null,
+    val sessionCount: Int,
+    val minSessionsRequired: Int,
+    val confidence: ConfidenceBand,
+    val methodComparability: String,
+    val deviation: String,
+    val profile: RemotePersonalBaselineProfile,
+    val deltas: RemotePersonalBaselineDeltas = RemotePersonalBaselineDeltas(),
+    val notes: List<String> = emptyList(),
+    val correlationId: String? = null
+)
+
+@Serializable
+data class RemoteEndpointMeasurementSummary(
+    val endpointId: String,
+    val endpointRegion: String,
+    val protocol: String,
+    val testMethodVersion: String,
+    val downloadMbps: Double? = null,
+    val uploadMbps: Double? = null,
+    val latencyMs: Double? = null
+)
+
+@Serializable
+data class RemoteMultiEndpointComparisonResponse(
+    val engineVersion: String,
+    val sessionId: String,
+    val verdict: String,
+    val confidence: ConfidenceBand,
+    val endpoints: List<RemoteEndpointMeasurementSummary> = emptyList(),
+    val downloadRatioMaxToMin: Double? = null,
+    val latencySpreadMs: Double? = null,
+    val notes: List<String> = emptyList(),
+    val correlationId: String? = null
+)
+
 // --- Internal wire DTOs aligned with backend/openapi/openapi.yaml ---
 
 @Serializable
@@ -419,6 +495,39 @@ class SignalBoostApiClient(
             is AppResult.Err -> responseResult
             is AppResult.Ok -> decodeSuccessBody(responseResult.value.body) { body ->
                 json.decodeFromString<DeletionRequestResponseWireDto>(body).deletionId
+            }
+        }
+    }
+
+    suspend fun fetchPersonalBaseline(
+        remoteSessionId: String,
+        matchRadioTechnology: Boolean = false,
+        minSessions: Int = 3
+    ): AppResult<RemotePersonalBaselineResponse> {
+        val safeMin = minSessions.coerceIn(1, 50)
+        val responseResult = sendRequest(
+            method = "GET",
+            path = "/sessions/$remoteSessionId/baseline?matchRadioTechnology=$matchRadioTechnology&minSessions=$safeMin"
+        )
+        return when (responseResult) {
+            is AppResult.Err -> responseResult
+            is AppResult.Ok -> decodeSuccessBody(responseResult.value.body) { body ->
+                json.decodeFromString<RemotePersonalBaselineResponse>(body)
+            }
+        }
+    }
+
+    suspend fun fetchMultiEndpointComparison(
+        remoteSessionId: String
+    ): AppResult<RemoteMultiEndpointComparisonResponse> {
+        val responseResult = sendRequest(
+            method = "GET",
+            path = "/sessions/$remoteSessionId/endpoints-comparison"
+        )
+        return when (responseResult) {
+            is AppResult.Err -> responseResult
+            is AppResult.Ok -> decodeSuccessBody(responseResult.value.body) { body ->
+                json.decodeFromString<RemoteMultiEndpointComparisonResponse>(body)
             }
         }
     }

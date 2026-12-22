@@ -604,4 +604,103 @@ class SignalBoostApiClientTest {
         assertNotNull(transport.requests[1].headers["X-Correlation-Id"])
         assertEquals("Bearer jwt-session-token", transport.requests[1].headers["Authorization"])
     }
+
+    @Test
+    fun `fetchPersonalBaseline and fetchMultiEndpointComparison decode backend responses cleanly`() = runBlocking {
+        val consent = ConsentStateMachine()
+        val transport = RecordingTransport { req ->
+            when {
+                req.method == "GET" && req.url.endsWith("/api/v1/sessions/sess-99/baseline?matchRadioTechnology=true&minSessions=3") ->
+                    ApiHttpResponse(
+                        statusCode = 200,
+                        body = """
+                            {
+                              "sessionId": "sess-99",
+                              "baselineVersion": "baseline-1.0.0",
+                              "status": "READY",
+                              "transport": "CELLULAR",
+                              "radioTechnology": "LTE",
+                              "sessionCount": 5,
+                              "minSessionsRequired": 3,
+                              "confidence": "MEDIUM",
+                              "methodComparability": "COMPARABLE",
+                              "deviation": "WORSE_THAN_USUAL",
+                              "profile": {
+                                "baselineVersion": "baseline-1.0.0",
+                                "transport": "CELLULAR",
+                                "radioTechnology": "LTE",
+                                "status": "READY",
+                                "sessionCount": 5,
+                                "minSessionsRequired": 3,
+                                "confidence": "MEDIUM",
+                                "downloadMbps": { "sampleCount": 5, "median": 20.0, "p25": 18.0, "p75": 22.0 }
+                              },
+                              "deltas": {
+                                "downloadDeltaPct": -55.0,
+                                "latencyDeltaMs": 40.0
+                              },
+                              "notes": [],
+                              "correlationId": "corr-base-1"
+                            }
+                        """.trimIndent()
+                    )
+                req.method == "GET" && req.url.endsWith("/api/v1/sessions/sess-99/endpoints-comparison") ->
+                    ApiHttpResponse(
+                        statusCode = 200,
+                        body = """
+                            {
+                              "engineVersion": "multi-ep-1.0.0",
+                              "sessionId": "sess-99",
+                              "verdict": "REMOTE_PATH_OR_ENDPOINT_BIAS",
+                              "confidence": "MEDIUM",
+                              "endpoints": [
+                                {
+                                  "endpointId": "ep-uz-1",
+                                  "endpointRegion": "uz-tashkent",
+                                  "protocol": "HTTPS",
+                                  "testMethodVersion": "perf-1.0.0",
+                                  "downloadMbps": 30.0,
+                                  "latencyMs": 22.0
+                                },
+                                {
+                                  "endpointId": "ep-eu-1",
+                                  "endpointRegion": "eu-central",
+                                  "protocol": "HTTPS",
+                                  "testMethodVersion": "perf-1.0.0",
+                                  "downloadMbps": 5.0,
+                                  "latencyMs": 145.0
+                                }
+                              ],
+                              "downloadRatioMaxToMin": 6.0,
+                              "latencySpreadMs": 123.0,
+                              "notes": ["Divergence detected."],
+                              "correlationId": "corr-ep-1"
+                            }
+                        """.trimIndent()
+                    )
+                else -> ApiHttpResponse(statusCode = 404, body = "{}")
+            }
+        }
+
+        val client = SignalBoostApiClient(
+            baseUrl = "https://api.signalboost.example",
+            consentState = consent,
+            transport = transport
+        )
+
+        val baseRes = client.fetchPersonalBaseline("sess-99", matchRadioTechnology = true, minSessions = 3)
+        assertTrue(baseRes is AppResult.Ok)
+        val base = (baseRes as AppResult.Ok).value
+        assertEquals("READY", base.status)
+        assertEquals("WORSE_THAN_USUAL", base.deviation)
+        assertEquals(20.0, base.profile.downloadMbps!!.median, 1e-6)
+        assertEquals(-55.0, base.deltas.downloadDeltaPct!!, 1e-6)
+
+        val epRes = client.fetchMultiEndpointComparison("sess-99")
+        assertTrue(epRes is AppResult.Ok)
+        val ep = (epRes as AppResult.Ok).value
+        assertEquals("REMOTE_PATH_OR_ENDPOINT_BIAS", ep.verdict)
+        assertEquals(2, ep.endpoints.size)
+        assertEquals(6.0, ep.downloadRatioMaxToMin!!, 1e-6)
+    }
 }
