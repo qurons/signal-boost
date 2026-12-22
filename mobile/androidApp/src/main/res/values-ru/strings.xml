@@ -184,4 +184,13 @@
     <string name="settings_crash_desc">Отчёты об ошибках хранятся только на этом устройстве, никуда не отправляются и не содержат персональных данных, токенов или геолокации.</string>
     <string name="settings_crash_count_fmt">Сохранено отчётов: %1$d</string>
     <string name="settings_crash_clear">Удалить отчёты</string>
+
+    <!-- Multi-Endpoint Comparison -->
+    <string name="multi_ep_card_title">Проверка по нескольким серверам</string>
+    <string name="multi_ep_verdict_consistent">СОВПАДАЕТ ПО СЕРВЕРАМ</string>
+    <string name="multi_ep_verdict_local_bottleneck">ЛОКАЛЬНОЕ ОГРАНИЧЕНИЕ СЕТИ</string>
+    <string name="multi_ep_verdict_remote_bias">ОСОБЕННОСТЬ МАРШРУТА / СЕРВЕРА</string>
+    <string name="multi_ep_summary_fmt">Сравнены результаты %1$d независимых тестовых серверов в этой сети.</string>
+    <string name="multi_ep_dl_ratio">Разброс загрузки (Max/Min)</string>
+    <string name="multi_ep_rtt_spread">Разброс задержки</string>
 </resources>

@@ -184,4 +184,13 @@
     <string name="settings_crash_desc">Xato hisobotlari faqat shu qurilmada saqlanadi, hech qayerga yuklanmaydi hamda shaxsiy ma\'lumot, token yoki joylashuvni o\'z ichiga olmaydi.</string>
     <string name="settings_crash_count_fmt">Saqlangan hisobotlar: %1$d</string>
     <string name="settings_crash_clear">Hisobotlarni o\'chirish</string>
+
+    <!-- Multi-Endpoint Comparison -->
+    <string name="multi_ep_card_title">Ko\'p serverli tekshiruv</string>
+    <string name="multi_ep_verdict_consistent">SERVERLAR BO\'YICHA MOS</string>
+    <string name="multi_ep_verdict_local_bottleneck">MAHALLIY TARMOQ CHEKLOVI</string>
+    <string name="multi_ep_verdict_remote_bias">MASOFAVIY YO\'L / SERVER FARQI</string>
+    <string name="multi_ep_summary_fmt">Ushbu tarmoqda %1$d ta mustaqil test serveri solishtirildi.</string>
+    <string name="multi_ep_dl_ratio">Yuklab olish farqi (Max/Min)</string>
+    <string name="multi_ep_rtt_spread">Kechikish farqi</string>
 </resources>

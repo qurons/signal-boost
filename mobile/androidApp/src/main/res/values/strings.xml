@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SignalBoost AI</string>
 
@@ -184,4 +184,13 @@
     <string name="settings_crash_desc">Crash reports are stored only on this device, are never uploaded, and contain no personal data, tokens, or location.</string>
     <string name="settings_crash_count_fmt">Stored reports: %1$d</string>
     <string name="settings_crash_clear">Delete Crash Reports</string>
+
+    <!-- Multi-Endpoint Comparison -->
+    <string name="multi_ep_card_title">Multi-Endpoint Verification</string>
+    <string name="multi_ep_verdict_consistent">CONSISTENT ACROSS SERVERS</string>
+    <string name="multi_ep_verdict_local_bottleneck">LOCAL ACCESS BOTTLENECK</string>
+    <string name="multi_ep_verdict_remote_bias">REMOTE PATH / SERVER BIAS</string>
+    <string name="multi_ep_summary_fmt">Compared %1$d independent test endpoints on this network.</string>
+    <string name="multi_ep_dl_ratio">Download Spread (Max/Min)</string>
+    <string name="multi_ep_rtt_spread">Latency Spread</string>
 </resources>

@@ -15,6 +15,7 @@ import ai.signalboost.contracts.LocaleCode
 import ai.signalboost.contracts.MetricValue
 import ai.signalboost.contracts.OverallStatus
 import ai.signalboost.diagnostics.DeterministicFallbackExplainer
+import ai.signalboost.diagnostics.MultiEndpointVerdict
 import ai.signalboost.domain.ComparisonOutcome
 import ai.signalboost.domain.DiagnosticReport
 import ai.signalboost.domain.RetestComparison
@@ -601,6 +602,7 @@ class MainActivity : AppCompatActivity() {
 
         // Personal Local Baseline comparison card (MVP P1 / D4)
         contentContainer.addView(buildPersonalBaselineCard(record))
+        buildMultiEndpointComparisonCard(record)?.let { contentContainer.addView(it) }
 
         // Tier 3: What the evidence suggests (top 3 findings)
         val tier3 = createCard()
@@ -818,6 +820,7 @@ class MainActivity : AppCompatActivity() {
 
         // Personal Local Baseline comparison card (MVP P1 / D4)
         contentContainer.addView(buildPersonalBaselineCard(record))
+        buildMultiEndpointComparisonCard(record)?.let { contentContainer.addView(it) }
 
         // Raw MetricValue Table
         val metricsCard = createCard()
@@ -1583,6 +1586,45 @@ class MainActivity : AppCompatActivity() {
         card.addView(keyValueRow(getString(R.string.baseline_median_dl), dlSummary))
         card.addView(keyValueRow(getString(R.string.baseline_median_rtt), rttSummary))
         card.addView(keyValueRow(getString(R.string.baseline_median_signal), sigSummary))
+        return card
+    }
+
+    private fun buildMultiEndpointComparisonCard(record: StoredSessionRecord): View? {
+        val result = MultiEndpointSessionHelper.evaluate(record, cachedHistory)
+        if (result.verdict == MultiEndpointVerdict.INSUFFICIENT_ENDPOINTS) {
+            return null
+        }
+
+        val card = createCard()
+        card.addView(cardTitle(getString(R.string.multi_ep_card_title)))
+
+        val (badgeText, bgHex, fgHex) = when (result.verdict) {
+            MultiEndpointVerdict.CONSISTENT_ACROSS_ENDPOINTS ->
+                Triple(getString(R.string.multi_ep_verdict_consistent), COLOR_OK_BG, COLOR_OK_TEXT)
+            MultiEndpointVerdict.ACCESS_NETWORK_OR_LOCAL_BOTTLENECK ->
+                Triple(getString(R.string.multi_ep_verdict_local_bottleneck), COLOR_BAD_BG, COLOR_BAD_TEXT)
+            MultiEndpointVerdict.REMOTE_PATH_OR_ENDPOINT_BIAS ->
+                Triple(getString(R.string.multi_ep_verdict_remote_bias), COLOR_WARN_BG, COLOR_WARN_TEXT)
+            MultiEndpointVerdict.INSUFFICIENT_ENDPOINTS -> return null
+        }
+
+        val badgeRow = horizontalRow(topMarginDp = 6)
+        badgeRow.addView(pillLabel(badgeText, bgHex, fgHex))
+        card.addView(badgeRow)
+        card.addView(
+            bodyText(
+                getString(R.string.multi_ep_summary_fmt, result.endpoints.size),
+                sizeSp = 12f,
+                topMarginDp = 6,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+
+        val na = getString(R.string.res_na)
+        val ratioText = result.downloadRatioMaxToMin?.let { String.format(Locale.US, "%.2fx", it) } ?: na
+        val spreadText = result.latencySpreadMs?.let { String.format(Locale.US, "%.0f ms", it) } ?: na
+        card.addView(keyValueRow(getString(R.string.multi_ep_dl_ratio), ratioText))
+        card.addView(keyValueRow(getString(R.string.multi_ep_rtt_spread), spreadText))
         return card
     }
 
