@@ -1,14 +1,14 @@
 # SignalBoost AI — Risk Register
 
 **Governance:** Review weekly during active development and before each gate/release (`SignalDoc/18_ENGINEERING_PROCESS_GOVERNANCE.md` Section 13).  
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-22
 
 | Risk ID | Category | Description | Likelihood | Impact | Owner | Mitigation | Trigger | Status |
 |---|---|---|---|---|---|---|---|---|
 | RSK-001 | Platform/OEM | Android OEMs return `CellInfo.UNAVAILABLE`, stale timestamps, or empty cell lists inconsistently across API levels | High | High | AG-05 | Run `SBA-0001` probe across OEM matrix (`SBA-0002`); never map `UNAVAILABLE` to `0`; surface capability profile explicitly | Probe shows >40% unavailable on target OEM | OPEN (Phase 0) |
 | RSK-002 | Policy/Store | Google Play rejects app due to `ACCESS_FINE_LOCATION` or `READ_PHONE_STATE` justification mismatch | Medium | High | AG-13 / PO | No `ACCESS_BACKGROUND_LOCATION` in MVP; prominent in-app disclosure before prompt; allow core diagnostics without denied optional permissions | Play policy pre-check flags permission | OPEN |
 | RSK-003 | AI/Trust | LLM fabricates metrics, invents `evidenceRefs`, or asserts operator throttling/congestion with certainty | Medium | High | AG-11 | Rule-first architecture; strict JSON schema validation; programmatic `evidenceRefs` allowlist check; deterministic fallback; Golden Dataset regression gate | Unsupported claim rate > 0% on golden set | OPEN |
-| RSK-004 | Measurement | Single test endpoint biases throughput/latency results and causes misdiagnosis of access network vs remote path | High | Medium | AG-12 | Record endpoint ID/region/protocol; label path caveats; support secondary endpoint retest; disallow unannotated cross-method comparison | High variance vs reference endpoint in `SBA-0005` | OPEN (Phase 0) |
+| RSK-004 | Measurement | Single test endpoint biases throughput/latency results and causes misdiagnosis of access network vs remote path | High | Medium | AG-12 | Record endpoint ID/region/protocol; `MultiEndpointComparisonEngine` + `/api/v1/sessions/{id}/endpoints-comparison` + Android Multi-Endpoint Verification card distinguish remote-path bias from local bottleneck; disallow unannotated cross-method comparison | High variance vs reference endpoint in `SBA-0005` | MITIGATED (Software; Phase 0 device matrix pending) |
 | RSK-005 | Privacy | Sensitive data (exact GPS, raw Cell IDs tied to user, tokens, PII in AI prompts) leaks into logs or telemetry | Low | Critical | AG-13 | PII redaction filter before LLM; structured log allowlist; automated log/secret scan in CI; no stable hardware IDs | CI scan or audit detects sensitive field | OPEN |
 | RSK-006 | Platform/iOS | Users expect Android-level live RSRP/RSRQ/PCI metrics on iOS | High | Medium | PO / AG-07 | Explicit capability-aware positioning; never promise iOS RF parity; mark unavailable metrics as `OS_RESTRICTED` | Store copy or UX implies parity | MITIGATED (Charter) |
 | RSK-007 | Toolchain | AGP 9.x / Gradle 9.x / Kotlin 2.x / Compose Multiplatform version incompatibilities | Medium | Medium | AG-00 / AG-06 | Pin exact tested versions in `gradle/libs.versions.toml`; forbid dynamic versions (`+`, `LATEST`); verify in CI before upgrading | Build fails on upgrade PR | OPEN |

@@ -56,10 +56,10 @@ jobs:
                       op_id = op.get("operationId") if isinstance(op, dict) else None
                       assert op_id, f"Missing operationId for {method.upper()} {path_key}"
                       operations.append((method.upper(), path_key, op_id))
-          assert len(operations) == 16, (
-              f"Expected 16 OpenAPI operations, found {len(operations)}: {operations}"
+          assert len(operations) == 18, (
+              f"Expected 18 OpenAPI operations, found {len(operations)}: {operations}"
           )
-          assert len({op[2] for op in operations}) == 16, "Duplicate operationId found in OpenAPI spec"
+          assert len({op[2] for op in operations}) == 18, "Duplicate operationId found in OpenAPI spec"
           print(f"[OK] OpenAPI validated: {len(operations)} unique operations")
 
           # 2. AI Output JSON Schema v1.0

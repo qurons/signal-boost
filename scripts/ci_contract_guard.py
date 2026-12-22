@@ -27,8 +27,8 @@ for path_key, path_item in (spec.get("paths") or {}).items():
     for method, op in path_item.items():
         if method.lower() in http_methods:
             operations.append((method.upper(), path_key, op.get("operationId")))
-assert len(operations) == 16, f"Expected 16 operations, found {len(operations)}"
-assert len({op[2] for op in operations}) == 16, "Duplicate operationId"
+assert len(operations) == 18, f"Expected 18 operations, found {len(operations)}"
+assert len({op[2] for op in operations}) == 18, "Duplicate operationId"
 print(f"[OK] OpenAPI validated: {len(operations)} unique operations")
 
 # 2. AI Output JSON Schema v1.0

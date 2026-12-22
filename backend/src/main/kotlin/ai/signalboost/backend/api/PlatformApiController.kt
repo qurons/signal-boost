@@ -52,10 +52,11 @@ class BackendSerializationConfiguration {
 @RequestMapping("/api/v1")
 class PlatformApiController(
     private val service: SignalBoostBackendService,
-    @Value("\${signalboost.api.version:1.0.0}") private val apiVersion: String,
-    @Value("\${signalboost.api.min-supported-app-version:0.1.0}") private val minSupportedAppVersion: String,
-    @Value("\${signalboost.ai.enabled:true}") private val aiExplanationEnabled: Boolean,
-    @Value("\${signalboost.crowd.upload-enabled:false}") private val crowdUploadEnabled: Boolean
+    @param:Value("\${signalboost.api.version:1.0.0}") private val apiVersion: String,
+    @param:Value("\${signalboost.api.min-supported-app-version:0.1.0}") private val minSupportedAppVersion: String,
+    @param:Value("\${signalboost.ai.enabled:true}") private val aiExplanationEnabled: Boolean,
+    @param:Value("\${signalboost.crowd.upload-enabled:false}") private val crowdUploadEnabled: Boolean,
+    @param:Value("\${signalboost.persistence.mode:memory}") private val persistenceMode: String = "memory"
 ) {
     companion object {
         private const val AI_SCHEMA_VERSION = "1.0"
@@ -64,6 +65,25 @@ class PlatformApiController(
     }
 
     private val exportIdempotencyIndex = ConcurrentHashMap<String, String>()
+
+    @GetMapping("/health")
+    fun health(): Map<String, Any?> = mapOf(
+        "status" to "UP",
+        "service" to "signalboost-backend",
+        "apiVersion" to apiVersion,
+        "correlationId" to CorrelationContext.current()
+    )
+
+    @GetMapping("/ready")
+    fun ready(): Map<String, Any?> = mapOf(
+        "status" to "READY",
+        "apiVersion" to apiVersion,
+        "persistenceMode" to persistenceMode,
+        "aiExplanationEnabled" to aiExplanationEnabled,
+        "crowdUploadEnabled" to crowdUploadEnabled,
+        "rulesetVersion" to DeterministicRuleEngine.RULESET_VERSION,
+        "correlationId" to CorrelationContext.current()
+    )
 
     @GetMapping("/app-config")
     fun getAppConfig(): Map<String, Any?> = mapOf(

@@ -7,7 +7,7 @@
 
 > **Gate Note:** Items marked `IMPLEMENTED_PENDING_GATE` have working module code/contracts in place and await the Orchestrator unified build/test gate and/or physical-device Gate G0/G3 sign-off. Items marked `PASS` have already been verified against automated test suites (`SBA-0001` capability probe, `GOLDEN_DATASET_V1` 12/12 cases, consent state machine, or CI contract guards).
 >
-> **Unified Gate Run (2026-12-19, local, Gradle 9.5.0 / JDK 25):** `:shared:consent:test`, `:shared:diagnostics:test`, `:shared:networking:test`, `:backend:test`, `:mobile:measurement:test`, `:mobile:androidApp:testDebugUnitTest`, `:mobile:androidApp:assembleDebug`, `spikes/android-capability-probe :contracts:test` — all `BUILD SUCCESSFUL`; `scripts/ci_contract_guard.py` (local mirror of the CI contracts & security guard, incl. the NFR-SEC-001 cleartext check) — all checks passed. `IMPLEMENTED_PENDING_GATE` items therefore remain gated **only** on physical-device evidence (Gate G0/G3), not on automated suites.
+> **Unified Gate Run (2026-12-22, Gradle 9.5.0 / JDK 21):** `:shared:consent:test`, `:shared:diagnostics:test`, `:shared:networking:test`, `:backend:test`, `:mobile:measurement:test`, `:mobile:androidApp:testDebugUnitTest`, `:mobile:androidApp:assembleDebug` — all `BUILD SUCCESSFUL`; `scripts/ci_contract_guard.py` (OpenAPI 18 unique operations, AI Schema v1.0, Golden Dataset 12 cases, V1 SQL 10 tables, manifest/NFR-SEC-001 cleartext guard, NFR-I18N-001 157 keys × 3 locales, secret scan) — all checks passed. `IMPLEMENTED_PENDING_GATE` items therefore remain gated **only** on physical-device evidence (Gate G0/G3) or V2 Privacy Gate approval, not on automated suites.
 
 ## 1. Functional Requirements (FR)
 
