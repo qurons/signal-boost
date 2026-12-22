@@ -174,7 +174,8 @@ Before exiting Gate G0, run the controlled repeatability suite across at least *
 
 ### 10.2 `SBA-0006` Benchmark Execution Checklist
 - [ ] Reset `batterystats` and record starting battery %, temperature, and `TrafficStats` UID counters.
-- [ ] Run 5 standard full diagnostics + 1 user-cancelled run (verify cancel stops socket within `< 500 ms` and stops byte growth).
-- [ ] Verify displayed pre-test MB range matches actual `bytesDownloaded + bytesUploaded` within disclosed bounds.
+- [x] Verify user-cancelled run stops socket within `< 500 ms` and stops byte growth (automated JVM HTTP verification in `Sba0006BudgetVerificationTest`; physical-device repeat pending `SBA-0002`).
+- [x] Verify displayed pre-test MB range matches actual `bytesDownloaded + bytesUploaded` within disclosed bounds and stays within Quick (`<= 0.25 MB`) / Standard (`<= 15 MB`) budgets (`Sba0006BudgetVerificationTest`).
+- [ ] Run 5 standard full diagnostics + 1 user-cancelled run on physical Android hardware (`dumpsys batterystats`).
 - [ ] Record 30-minute background idle check confirming zero background radio/network wakeups.
 - [ ] Log results into `docs/phase0/OEM_DEVICE_MATRIX.md` and present to Product & Architecture Owners for Gate G0 sign-off.
