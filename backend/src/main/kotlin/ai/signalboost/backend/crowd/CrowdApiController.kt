@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Feature-flagged V2 Crowd Intelligence API (`FR-CROWD-001`..`FR-CROWD-005`, `ADR-005`).
@@ -25,10 +24,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RequestMapping("/api/v1/crowd")
 class CrowdApiController(
     private val privacyValidator: CrowdPayloadPrivacyValidator,
+    private val crowdRepository: CrowdRepositoryPort,
     private val json: Json
 ) {
     private val engine = CrowdAggregationEngine()
-    private val contributions = CopyOnWriteArrayList<CrowdContribution>()
 
     @PostMapping("/contributions")
     fun submitContribution(@RequestBody rawPayload: String): ResponseEntity<Map<String, Any?>> {
@@ -73,7 +72,7 @@ class CrowdApiController(
             )
         }
 
-        contributions.add(parsed)
+        crowdRepository.saveContribution(parsed)
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(
             mapOf(
                 "accepted" to true,
@@ -93,15 +92,16 @@ class CrowdApiController(
                 messageKey = "error.crowd.disabled"
             )
         }
-        val result = engine.aggregate(contributions.toList())
+        val result = engine.aggregate(crowdRepository.listContributions())
+        crowdRepository.replacePublicTiles(result.publicTiles)
         return mapOf(
-            "tiles" to result.publicTiles,
+            "tiles" to crowdRepository.listPublicTiles(),
             "suppressedCohortCount" to result.suppressedCohortCount,
             "correlationId" to CorrelationContext.current()
         )
     }
 
     internal fun clearForTests() {
-        contributions.clear()
+        crowdRepository.clearAll()
     }
 }
