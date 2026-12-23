@@ -10,7 +10,8 @@ COPY shared ./shared
 COPY backend ./backend
 COPY mobile/measurement ./mobile/measurement
 
-RUN chmod +x ./gradlew \
+RUN sed -i '/:mobile:androidApp/d' settings.gradle.kts \
+    && chmod +x ./gradlew \
     && ./gradlew :backend:bootJar --no-daemon -x test
 
 # Stage 2: Minimal non-root JRE 21 runtime (NFR-SEC-002: zero secrets baked into image)
