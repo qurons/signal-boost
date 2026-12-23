@@ -201,4 +201,19 @@
     <string name="settings_theme_dark">Тёмная</string>
     <string name="settings_theme_light">Светлая</string>
     <string name="home_ai_insight_tag">AI АНАЛИЗ</string>
+
+    <!-- AI Network Assistant Chat -->
+    <string name="ai_open_assistant">Открыть AI-ассистент →</string>
+    <string name="ai_screen_eyebrow">✧ AI СЕТЕВОЙ ДОКТОР</string>
+    <string name="ai_screen_title">AI Сетевой Ассистент</string>
+    <string name="ai_screen_subtitle">Объяснения на основе ваших реальных измерений и фактов.</string>
+    <string name="ai_quick_q1">Почему интернет сегодня медленный?</string>
+    <string name="ai_quick_q2">Объясни мои показатели сигнала</string>
+    <string name="ai_quick_q3">Как снизить задержку (пинг)?</string>
+    <string name="ai_quick_q4">Что нельзя узнать из этого теста?</string>
+    <string name="ai_input_hint">Спросите о вашей сети…</string>
+    <string name="ai_send_cta">Отправить</string>
+    <string name="ai_you_label">Вы</string>
+    <string name="ai_disclaimer">Ответы ссылаются на реальные измерения и честно указывают ограничения.</string>
+    <string name="ai_back_home">← Назад</string>
 </resources>

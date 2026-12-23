@@ -7,8 +7,8 @@ info:
     All timestamps are UTC ISO-8601. All IDs are UUIDs. JSON fields use camelCase.
     Every response includes X-Correlation-Id. Retryable writes require Idempotency-Key.
 servers:
-  - url: https://api.signalboost.example/api/v1
-    description: Production placeholder
+  - url: https://signal.mosin.uz/api/v1
+    description: Production server (OVHcloud VPS)
   - url: http://localhost:8080/api/v1
     description: Local development
 

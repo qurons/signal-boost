@@ -64,7 +64,7 @@ import ai.signalboost.app.ui.SignalChartView
 import java.io.File
 import java.util.Locale
 
-private enum class MainTab { HOME, DIAGNOSE, HISTORY, SETTINGS }
+private enum class MainTab { HOME, DIAGNOSE, HISTORY, SETTINGS, ASSISTANT }
 
 class MainActivity : AppCompatActivity() {
 
@@ -120,6 +120,7 @@ class MainActivity : AppCompatActivity() {
     private var cachedHistory: List<StoredSessionRecord> = emptyList()
     private var liveMonitorState: LiveMonitorState = LiveMonitorState()
     private val liveSignalSeries: MutableList<Float> = mutableListOf()
+    private val assistantMessages: MutableList<AssistantMessage> = mutableListOf()
 
     private var liveStatusText: TextView? = null
     private var liveSnapshotText: TextView? = null
@@ -426,6 +427,7 @@ class MainActivity : AppCompatActivity() {
             MainTab.DIAGNOSE -> renderDiagnoseTab()
             MainTab.HISTORY -> renderHistoryTab()
             MainTab.SETTINGS -> renderSettingsTab()
+            MainTab.ASSISTANT -> renderAssistantTab()
         }
     }
 
@@ -571,6 +573,16 @@ class MainActivity : AppCompatActivity() {
 
         aiCard.addView(bodyText(aiHeadline, sizeSp = 17f, bold = true, topMarginDp = 12, colorHex = "#EEF7FF"))
         aiCard.addView(bodyText(aiSummary, sizeSp = 12.5f, topMarginDp = 4, colorHex = "#C4D8EF"))
+        aiCard.addView(
+            primaryButton(getString(R.string.ai_open_assistant)) {
+                switchTab(MainTab.ASSISTANT)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+            }
+        )
         contentContainer.addView(aiCard)
 
         // 3. 2x2 Quick Stat Grid (matching .grid.four -> 2x2 on mobile in HTML)
@@ -722,6 +734,152 @@ class MainActivity : AppCompatActivity() {
         card.addView(top)
         card.addView(bodyText(value, sizeSp = 14f, bold = true, topMarginDp = 6))
         return card
+    }
+
+    // -------------------------------------------------------------------------
+    // AI NETWORK ASSISTANT TAB (matching #assistant in Future Intelligence HTML)
+    // -------------------------------------------------------------------------
+    private fun renderAssistantTab() {
+        val latest = activeRecord ?: cachedHistory.firstOrNull()
+        val liveSnap = networkCollector.collectSnapshot(sessionId = "assistant-preview")
+        if (assistantMessages.isEmpty()) {
+            assistantMessages.add(LocalNetworkAssistant.initialGreeting(latest, liveSnap, preferences.localeCode))
+        }
+
+        // Top back + title row
+        val navRow = horizontalRow(topMarginDp = 0).apply {
+            (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(10)
+        }
+        navRow.addView(
+            secondaryButton(getString(R.string.ai_back_home)) {
+                switchTab(MainTab.HOME)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(10) }
+            }
+        )
+        navRow.addView(
+            bodyText(getString(R.string.ai_screen_title), sizeSp = 19f, bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        contentContainer.addView(navRow)
+
+        // Hero Gradient Banner (matching .hero in #assistant)
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = FutureDrawables.heroGradient(this@MainActivity, 20)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        hero.addView(
+            pillLabel(getString(R.string.ai_screen_eyebrow), "#2816BFFF", "#16BFFF").apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+        )
+        hero.addView(cardTitle(getString(R.string.ai_screen_title), colorHex = "#EEF7FF"))
+        hero.addView(bodyText(getString(R.string.ai_screen_subtitle), sizeSp = 12.5f, topMarginDp = 4, colorHex = "#C4D8EF"))
+        contentContainer.addView(hero)
+
+        // Quick question chips
+        val quickCard = createCard()
+        val quickQuestions = listOf(
+            getString(R.string.ai_quick_q1),
+            getString(R.string.ai_quick_q2),
+            getString(R.string.ai_quick_q3),
+            getString(R.string.ai_quick_q4)
+        )
+        quickQuestions.forEachIndexed { idx, qText ->
+            quickCard.addView(
+                secondaryButton("$qText →") {
+                    askAssistant(qText, latest, liveSnap)
+                }.apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { if (idx > 0) topMargin = dp(8) }
+                }
+            )
+        }
+        contentContainer.addView(quickCard)
+
+        // Conversation thread card
+        val chatCard = createCard()
+        assistantMessages.forEachIndexed { idx, msg ->
+            val bubble = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = if (msg.isUser) {
+                    FutureDrawables.rounded(this@MainActivity, palette.accentSoft, palette.accent, 14)
+                } else {
+                    roundedRect(COLOR_SURFACE2, COLOR_BORDER, 14)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { if (idx > 0) topMargin = dp(8) }
+            }
+            val senderLabel = if (msg.isUser) getString(R.string.ai_you_label) else "✧ ${getString(R.string.app_name)}"
+            bubble.addView(
+                bodyText(
+                    senderLabel,
+                    sizeSp = 11.5f,
+                    bold = true,
+                    colorHex = if (msg.isUser) palette.accent else palette.violet
+                )
+            )
+            bubble.addView(bodyText(msg.text, sizeSp = 13.5f, topMarginDp = 4))
+            if (!msg.citations.isNullOrBlank()) {
+                bubble.addView(
+                    bodyText(msg.citations, sizeSp = 11f, topMarginDp = 6, colorHex = COLOR_TEXT_SECONDARY)
+                )
+            }
+            chatCard.addView(bubble)
+        }
+
+        // Input row + Send button
+        val inputRow = horizontalRow(topMarginDp = 12)
+        val input = EditText(this).apply {
+            hint = getString(R.string.ai_input_hint)
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+            setHintTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundedRect(COLOR_SURFACE2, COLOR_BORDER, 12)
+            inputType = InputType.TYPE_CLASS_TEXT
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+        inputRow.addView(input)
+        inputRow.addView(
+            primaryButton(getString(R.string.ai_send_cta)) {
+                val query = input.text?.toString()?.trim().orEmpty()
+                if (query.isNotEmpty()) {
+                    input.setText("")
+                    askAssistant(query, latest, liveSnap)
+                }
+            }
+        )
+        chatCard.addView(inputRow)
+        chatCard.addView(
+            bodyText(getString(R.string.ai_disclaimer), sizeSp = 11f, topMarginDp = 8, colorHex = COLOR_TEXT_SECONDARY)
+        )
+        contentContainer.addView(chatCard)
+    }
+
+    private fun askAssistant(question: String, record: StoredSessionRecord?, snapshot: ai.signalboost.contracts.NetworkSnapshot) {
+        assistantMessages.add(AssistantMessage(isUser = true, text = question))
+        assistantMessages.add(LocalNetworkAssistant.reply(question, record, snapshot, preferences.localeCode))
+        renderCurrentTab()
     }
 
     // -------------------------------------------------------------------------

@@ -124,6 +124,30 @@ class FutureUiNavigationInstrumentationTest {
         }
     }
 
+    @Test
+    fun futureUi_aiAssistantOpensAndAnswersQuickQuestion() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val root = activity.window.decorView.rootView
+                val openLabel = activity.getString(R.string.ai_open_assistant)
+                val openBtn = findViews(root, Button::class.java)
+                    .firstOrNull { it.text?.toString() == openLabel }
+                assertNotNull("Expected Open AI Assistant button on Home tab", openBtn)
+                openBtn!!.performClick()
+
+                val q2Text = "${activity.getString(R.string.ai_quick_q2)} →"
+                val q2Btn = findViews(root, Button::class.java)
+                    .firstOrNull { it.text?.toString() == q2Text }
+                assertNotNull("Expected quick question chip '$q2Text' on AI Assistant screen", q2Btn)
+                q2Btn!!.performClick()
+
+                val allText = findViews(root, android.widget.TextView::class.java)
+                    .joinToString(" ") { it.text?.toString().orEmpty() }
+                assertTrue("Expected evidence-grounded assistant reply mentioning Transport", allText.contains("Transport="))
+            }
+        }
+    }
+
     private fun <T : View> findViews(root: View, type: Class<T>): List<T> {
         val out = mutableListOf<T>()
         fun walk(v: View) {

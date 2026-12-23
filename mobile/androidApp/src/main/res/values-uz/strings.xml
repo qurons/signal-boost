@@ -201,4 +201,19 @@
     <string name="settings_theme_dark">Qorong\'i</string>
     <string name="settings_theme_light">Yorug\'</string>
     <string name="home_ai_insight_tag">AI XULOSA</string>
+
+    <!-- AI Network Assistant Chat -->
+    <string name="ai_open_assistant">AI Yordamchini ochish →</string>
+    <string name="ai_screen_eyebrow">✧ AI TARMOQ SHIFOKORI</string>
+    <string name="ai_screen_title">AI Tarmoq Yordamchisi</string>
+    <string name="ai_screen_subtitle">Haqiqiy o\'lchovlaringizga asoslangan tushunarli tahlil va tavsiyalar.</string>
+    <string name="ai_quick_q1">Nega internetim bugun sekin?</string>
+    <string name="ai_quick_q2">Signal ko\'rsatkichlarimni tushuntir</string>
+    <string name="ai_quick_q3">Kechikish (ping) ni qanday kamaytiraman?</string>
+    <string name="ai_quick_q4">Bu testdan nimalarni bilib bo\'lmaydi?</string>
+    <string name="ai_input_hint">Tarmog\'ingiz haqida so\'rang…</string>
+    <string name="ai_send_cta">Yuborish</string>
+    <string name="ai_you_label">Siz</string>
+    <string name="ai_disclaimer">Javoblar faqat o\'lchangan dalillarga tayanadi va noaniqlikni ochiq ko\'rsatadi.</string>
+    <string name="ai_back_home">← Orqaga</string>
 </resources>

@@ -1,0 +1,73 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: signalboost-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-signalboost}
+      POSTGRES_USER: ${POSTGRES_USER:-signalboost}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+    volumes:
+      - signalboost_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-signalboost} -d ${POSTGRES_DB:-signalboost}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - internal
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    container_name: signalboost-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-signalboost}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-signalboost}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      SIGNALBOOST_PERSISTENCE_MODE: jdbc
+      SIGNALBOOST_FLYWAY_ENABLED: "true"
+      SIGNALBOOST_AI_ENABLED: ${SIGNALBOOST_AI_ENABLED:-true}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL_ID: ${GEMINI_MODEL_ID:-gemini-2.5-flash}
+      JAVA_OPTS: "-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: signalboost-caddy
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - signalboost_caddy_data:/data
+      - signalboost_caddy_config:/config
+    networks:
+      - internal
+
+volumes:
+  signalboost_pgdata:
+  signalboost_caddy_data:
+  signalboost_caddy_config:
+
+networks:
+  internal:
+    driver: bridge

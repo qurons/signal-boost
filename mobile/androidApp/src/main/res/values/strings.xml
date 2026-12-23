@@ -201,4 +201,19 @@
     <string name="settings_theme_dark">Dark Mode</string>
     <string name="settings_theme_light">Light Mode</string>
     <string name="home_ai_insight_tag">AI INSIGHT</string>
+
+    <!-- AI Network Assistant Chat -->
+    <string name="ai_open_assistant">Open AI Assistant →</string>
+    <string name="ai_screen_eyebrow">✧ AI NETWORK DOCTOR</string>
+    <string name="ai_screen_title">AI Network Assistant</string>
+    <string name="ai_screen_subtitle">Evidence-based explanations grounded in your actual measurements.</string>
+    <string name="ai_quick_q1">Why is my internet slow today?</string>
+    <string name="ai_quick_q2">Explain my signal metrics</string>
+    <string name="ai_quick_q3">How can I reduce latency?</string>
+    <string name="ai_quick_q4">What cannot be known from this test?</string>
+    <string name="ai_input_hint">Ask about your network…</string>
+    <string name="ai_send_cta">Send</string>
+    <string name="ai_you_label">You</string>
+    <string name="ai_disclaimer">Responses cite measured evidence and disclose uncertainty.</string>
+    <string name="ai_back_home">← Back</string>
 </resources>
