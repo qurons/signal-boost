@@ -121,7 +121,7 @@
     <string name="settings_lang_section">Language</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_lang_uz">O\'zbekcha</string>
-    <string name="settings_lang_ru">Р СѓСЃСЃРєРёР№</string>
+    <string name="settings_lang_ru">Русский</string>
     <string name="settings_consent_section">Granular Privacy Consents</string>
     <string name="settings_consent_desc">Each purpose is controlled independently. Crowd telemetry and external AI are strictly opt-in and default OFF.</string>
     <string name="settings_withdraw_all">Withdraw All Optional Consents</string>

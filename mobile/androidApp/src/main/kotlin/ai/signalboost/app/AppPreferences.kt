@@ -51,7 +51,14 @@ class AppPreferences(context: Context) {
         }
 
     var localeCode: LocaleCode
-        get() = LocaleCode.fromTag(prefs.getString(KEY_LOCALE, LocaleCode.EN.tag))
+        get() {
+            val saved = prefs.getString(KEY_LOCALE, null)
+            return if (saved != null) {
+                LocaleCode.fromTag(saved)
+            } else {
+                LocaleCode.fromTag(java.util.Locale.getDefault().language)
+            }
+        }
         set(value) {
             prefs.edit().putString(KEY_LOCALE, value.tag).apply()
         }

@@ -117,7 +117,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun attachBaseContext(newBase: Context) {
         val prefs = newBase.getSharedPreferences(AppPreferences.PREFS_NAME, Context.MODE_PRIVATE)
-        val localeTag = LocaleCode.fromTag(prefs.getString("locale_tag", LocaleCode.EN.tag)).tag
+        val savedTag = prefs.getString("locale_tag", null)
+        val systemLang = newBase.resources.configuration.locales[0]?.language
+        val localeTag = LocaleCode.fromTag(savedTag ?: systemLang).tag
         val locale = Locale.forLanguageTag(localeTag)
         Locale.setDefault(locale)
         val config = Configuration(newBase.resources.configuration)
@@ -470,7 +472,9 @@ class MainActivity : AppCompatActivity() {
     // DIAGNOSE TAB
     // -------------------------------------------------------------------------
     private fun renderDiagnoseTab() {
-        val headerRow = horizontalRow(topMarginDp = 0)
+        val headerRow = horizontalRow(topMarginDp = 0).apply {
+            setPadding(0, 0, 0, dp(8))
+        }
         headerRow.addView(
             sectionHeader(getString(R.string.diag_title), null),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
