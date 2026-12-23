@@ -703,6 +703,27 @@ class MainActivity : AppCompatActivity() {
         return tile
     }
 
+    private fun compactMetricCard(iconGlyph: String, label: String, value: String): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = FutureDrawables.cardGradient(this@MainActivity, palette, 14)
+        }
+        val top = horizontalRow(topMarginDp = 0)
+        top.addView(
+            bodyText(iconGlyph, sizeSp = 12f, bold = true, colorHex = palette.accent).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(4) }
+            }
+        )
+        top.addView(bodyText(label, sizeSp = 10.5f, colorHex = COLOR_TEXT_SECONDARY))
+        card.addView(top)
+        card.addView(bodyText(value, sizeSp = 14f, bold = true, topMarginDp = 6))
+        return card
+    }
+
     // -------------------------------------------------------------------------
     // DIAGNOSE TAB
     // -------------------------------------------------------------------------
@@ -787,12 +808,40 @@ class MainActivity : AppCompatActivity() {
         disclosureCard.addView(actionRow)
         contentContainer.addView(disclosureCard)
 
-        // Live step status card
+        // Live step status card with circular progress ring
         if (isDiagnosing) {
-            val progCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = COLOR_WARN_TEXT)
-            progCard.addView(cardTitle(getString(R.string.diag_running_label), colorHex = COLOR_WARN_TEXT))
-            val stepTv = bodyText(stepLabel(currentStep), bold = true, topMarginDp = 6, colorHex = COLOR_WARN_TEXT)
-            progCard.addView(stepTv)
+            val stepNum = when (currentStep) {
+                ProbeStep.IDLE -> 0
+                ProbeStep.COLLECTING_RADIO -> 1
+                ProbeStep.MEASURING_DNS -> 2
+                ProbeStep.MEASURING_LATENCY -> 3
+                ProbeStep.MEASURING_THROUGHPUT -> 4
+                ProbeStep.MEASURING_UPLOAD -> 5
+                ProbeStep.EVALUATING_RULES -> 6
+            }
+            val progCard = createCard()
+            val progRow = horizontalRow(topMarginDp = 0)
+            val progRing = ScoreRingView(this).apply {
+                progress = (stepNum / 6f).coerceIn(0.12f, 1f)
+                ringColor = Color.parseColor(palette.accent)
+                trackColor = Color.parseColor(palette.line)
+                innerBgColor = Color.parseColor(palette.surface)
+                primaryText = "$stepNum/6"
+                secondaryText = "STEP"
+                primaryTextColor = Color.parseColor(COLOR_TEXT_PRIMARY)
+                secondaryTextColor = Color.parseColor(COLOR_TEXT_SECONDARY)
+                layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply { marginEnd = dp(14) }
+            }
+            progRow.addView(progRing)
+            val progCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            progCol.addView(cardTitle(getString(R.string.diag_running_label), colorHex = palette.accent))
+            val stepTv = bodyText(stepLabel(currentStep), bold = true, topMarginDp = 4)
+            progCol.addView(stepTv)
+            progRow.addView(progCol)
+            progCard.addView(progRow)
             contentContainer.addView(progCard)
             // NFR-ACC-001: re-rendered views emit no accessibility events on their own,
             // so announce the current step transition to screen readers explicitly.
@@ -806,7 +855,7 @@ class MainActivity : AppCompatActivity() {
         val record = activeRecord
         if (record == null) {
             val emptyCard = createCard()
-            emptyCard.addView(bodyText(getString(R.string.diag_empty_state)))
+            emptyCard.addView(bodyText(getString(R.string.diag_empty_state), colorHex = COLOR_TEXT_SECONDARY))
             contentContainer.addView(emptyCard)
             return
         }
@@ -814,7 +863,7 @@ class MainActivity : AppCompatActivity() {
         val report = record.session.report
         if (report == null) {
             val emptyCard = createCard()
-            emptyCard.addView(bodyText(getString(R.string.diag_empty_state)))
+            emptyCard.addView(bodyText(getString(R.string.diag_empty_state), colorHex = COLOR_TEXT_SECONDARY))
             contentContainer.addView(emptyCard)
             return
         }
@@ -832,6 +881,52 @@ class MainActivity : AppCompatActivity() {
                 status = storedExp?.validationStatus ?: AiValidationStatus.FALLBACK_OFFLINE
             )
         }
+
+        // Future Intelligence Result Score Ring summary card
+        val avgScore = report.componentScores.let { sc ->
+            listOfNotNull(sc.radioQuality, sc.internetPerformance, sc.stability, sc.dnsReachability)
+                .takeIf { it.isNotEmpty() }
+                ?.average()?.toInt()
+        }
+        val ringColorHex = when (report.overallStatus) {
+            OverallStatus.GOOD -> palette.green
+            OverallStatus.DEGRADED, OverallStatus.PARTIAL -> palette.yellow
+            OverallStatus.POOR -> palette.red
+            OverallStatus.INSUFFICIENT_EVIDENCE -> palette.accent
+        }
+        val scoreSummaryCard = createCard()
+        val scoreTop = horizontalRow(topMarginDp = 0)
+        val resultRing = ScoreRingView(this).apply {
+            progress = avgScore?.let { (it / 100f).coerceIn(0.08f, 1f) } ?: 0.5f
+            ringColor = Color.parseColor(ringColorHex)
+            trackColor = Color.parseColor(palette.line)
+            innerBgColor = Color.parseColor(palette.surface)
+            primaryText = avgScore?.toString() ?: "—"
+            secondaryText = if (avgScore != null) "/ 100" else report.overallStatus.name.take(6)
+            primaryTextColor = Color.parseColor(COLOR_TEXT_PRIMARY)
+            secondaryTextColor = Color.parseColor(COLOR_TEXT_SECONDARY)
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96)).apply { marginEnd = dp(14) }
+        }
+        scoreTop.addView(resultRing)
+        val scoreMeta = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val badgeRow = horizontalRow(topMarginDp = 0)
+        badgeRow.addView(statusBadge(report.overallStatus))
+        scoreMeta.addView(badgeRow)
+        scoreMeta.addView(bodyText(explanation.headline, sizeSp = 15f, bold = true, topMarginDp = 6))
+        scoreMeta.addView(
+            bodyText(
+                "${getString(R.string.res_confidence_label)} ${report.confidence.name} • ${report.componentScores.dataCompleteness}%",
+                sizeSp = 12f,
+                topMarginDp = 4,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+        scoreTop.addView(scoreMeta)
+        scoreSummaryCard.addView(scoreTop)
+        contentContainer.addView(scoreSummaryCard)
 
         if (preferences.uiMode == UiMode.SIMPLE) {
             renderSimpleResultView(record, report, explanation, isCloudValidated)
@@ -1245,9 +1340,65 @@ class MainActivity : AppCompatActivity() {
 
         if (cachedHistory.isEmpty()) {
             val emptyCard = createCard()
-            emptyCard.addView(bodyText(getString(R.string.history_empty)))
+            emptyCard.addView(bodyText(getString(R.string.history_empty), colorHex = COLOR_TEXT_SECONDARY))
             contentContainer.addView(emptyCard)
             return
+        }
+
+        // Analytics summary row (matching .grid.three in #history of HTML)
+        val dlValues = cachedHistory.mapNotNull { it.session.measurements.lastOrNull()?.downloadBps }
+        val rttValues = cachedHistory.mapNotNull { it.session.measurements.lastOrNull()?.latencyMs }
+        val avgDl = dlValues.takeIf { it.isNotEmpty() }?.average()?.let {
+            String.format(Locale.US, "%.1f Mbps", it / 1_000_000.0)
+        } ?: "—"
+        val avgRtt = rttValues.takeIf { it.isNotEmpty() }?.average()?.let {
+            String.format(Locale.US, "%.0f ms", it)
+        } ?: "—"
+
+        val summaryRow = horizontalRow(topMarginDp = 4).apply {
+            (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(12)
+        }
+        summaryRow.addView(
+            compactMetricCard("↓", "Avg DL", avgDl),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        summaryRow.addView(
+            compactMetricCard("◷", "Avg Ping", avgRtt),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        summaryRow.addView(
+            compactMetricCard("▥", "Sessions", cachedHistory.size.toString()),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        contentContainer.addView(summaryRow)
+
+        // Performance trend chart card (matching .chart in #history of HTML)
+        val trendScores = cachedHistory.reversed().mapNotNull { rec ->
+            val sc = rec.session.report?.componentScores ?: return@mapNotNull null
+            listOfNotNull(sc.radioQuality, sc.internetPerformance, sc.stability, sc.dnsReachability)
+                .takeIf { it.isNotEmpty() }
+                ?.average()?.let { (it / 100.0).toFloat().coerceIn(0.08f, 0.96f) }
+        }
+        if (trendScores.isNotEmpty()) {
+            val trendCard = createCard()
+            val trendTop = horizontalRow(topMarginDp = 0)
+            trendTop.addView(
+                cardTitle(getString(R.string.history_title)),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            trendTop.addView(pillLabel("${cachedHistory.size}x", palette.accentSoft, palette.accent))
+            trendCard.addView(trendTop)
+            val chart = SignalChartView(this).apply {
+                lineColor = Color.parseColor(palette.accent)
+                gridColor = Color.parseColor(palette.line)
+                points = if (trendScores.size == 1) listOf(trendScores[0], trendScores[0]) else trendScores
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(110)
+                ).apply { topMargin = dp(10) }
+            }
+            trendCard.addView(chart)
+            contentContainer.addView(trendCard)
         }
 
         cachedHistory.forEach { record ->
