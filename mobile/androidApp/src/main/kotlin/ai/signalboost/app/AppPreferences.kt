@@ -34,6 +34,7 @@ class AppPreferences(context: Context) {
         private const val KEY_CONSENTS_JSON = "consents_json"
         private const val KEY_BACKEND_BASE_URL = "backend_base_url"
         private const val KEY_CLOUD_AI_ENABLED = "cloud_ai_enabled"
+        private const val KEY_DARK_THEME = "dark_theme_enabled"
     }
 
     private val prefs: SharedPreferences =
@@ -81,6 +82,12 @@ class AppPreferences(context: Context) {
         set(value) {
             val allowed = value && consentMachine.isGranted(ConsentPurpose.AI_EXTERNAL_EXPLANATION)
             prefs.edit().putBoolean(KEY_CLOUD_AI_ENABLED, allowed).apply()
+        }
+
+    var darkThemeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DARK_THEME, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_DARK_THEME, value).apply()
         }
 
     fun consentStateMachine(): ConsentStateMachine = consentMachine

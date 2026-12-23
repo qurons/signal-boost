@@ -193,4 +193,12 @@
     <string name="multi_ep_summary_fmt">Compared %1$d independent test endpoints on this network.</string>
     <string name="multi_ep_dl_ratio">Download Spread (Max/Min)</string>
     <string name="multi_ep_rtt_spread">Latency Spread</string>
+
+    <!-- Future Intelligence Theme & Appearance -->
+    <string name="brand_eyebrow">FUTURE INTELLIGENCE</string>
+    <string name="settings_theme_section">Appearance</string>
+    <string name="settings_theme_desc">Switch between Future Intelligence Dark and Light themes.</string>
+    <string name="settings_theme_dark">Dark Mode</string>
+    <string name="settings_theme_light">Light Mode</string>
+    <string name="home_ai_insight_tag">AI INSIGHT</string>
 </resources>

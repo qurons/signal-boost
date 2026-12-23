@@ -57,6 +57,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import ai.signalboost.app.ui.FutureDrawables
+import ai.signalboost.app.ui.FuturePalette
+import ai.signalboost.app.ui.ScoreRingView
+import ai.signalboost.app.ui.SignalChartView
 import java.io.File
 import java.util.Locale
 
@@ -68,24 +72,32 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_OPTIONAL_RADIO_PERMS = 1001
         private const val STATE_SELECTED_TAB = "selected_tab"
         private const val STATE_TECH_EXPANDED = "tech_expanded"
-
-        private const val COLOR_BG = "#F1F5F9"
-        private const val COLOR_CARD = "#FFFFFF"
-        private const val COLOR_BORDER = "#CBD5E1"
-        private const val COLOR_TEXT_PRIMARY = "#0F172A"
-        private const val COLOR_TEXT_SECONDARY = "#334155"
-        private const val COLOR_PRIMARY = "#134E4A"
-        private const val COLOR_ACCENT = "#0D9488"
-        private const val COLOR_DANGER = "#B91C1C"
-        private const val COLOR_WARN_BG = "#FEF3C7"
-        private const val COLOR_WARN_TEXT = "#92400E"
-        private const val COLOR_OK_BG = "#DCFCE7"
-        private const val COLOR_OK_TEXT = "#166534"
-        private const val COLOR_BAD_BG = "#FEE2E2"
-        private const val COLOR_BAD_TEXT = "#991B1B"
-        private const val COLOR_INFO_BG = "#E0F2FE"
-        private const val COLOR_INFO_TEXT = "#075985"
     }
+
+    private val palette: FuturePalette
+        get() = if (::preferences.isInitialized && !preferences.darkThemeEnabled) {
+            FuturePalette.LIGHT
+        } else {
+            FuturePalette.DARK
+        }
+
+    private val COLOR_BG: String get() = palette.bg
+    private val COLOR_CARD: String get() = palette.surface
+    private val COLOR_SURFACE2: String get() = palette.surface2
+    private val COLOR_BORDER: String get() = palette.line
+    private val COLOR_TEXT_PRIMARY: String get() = palette.textPrimary
+    private val COLOR_TEXT_SECONDARY: String get() = palette.textMuted
+    private val COLOR_PRIMARY: String get() = palette.accent
+    private val COLOR_ACCENT: String get() = palette.violet
+    private val COLOR_DANGER: String get() = palette.red
+    private val COLOR_WARN_BG: String get() = palette.yellowSoft
+    private val COLOR_WARN_TEXT: String get() = palette.yellow
+    private val COLOR_OK_BG: String get() = palette.greenSoft
+    private val COLOR_OK_TEXT: String get() = palette.green
+    private val COLOR_BAD_BG: String get() = palette.redSoft
+    private val COLOR_BAD_TEXT: String get() = palette.red
+    private val COLOR_INFO_BG: String get() = palette.infoSoft
+    private val COLOR_INFO_TEXT: String get() = palette.infoText
 
     private lateinit var preferences: AppPreferences
     private lateinit var networkCollector: AndroidNetworkCollector
@@ -107,10 +119,12 @@ class MainActivity : AppCompatActivity() {
     private var activeRecord: StoredSessionRecord? = null
     private var cachedHistory: List<StoredSessionRecord> = emptyList()
     private var liveMonitorState: LiveMonitorState = LiveMonitorState()
+    private val liveSignalSeries: MutableList<Float> = mutableListOf()
 
     private var liveStatusText: TextView? = null
     private var liveSnapshotText: TextView? = null
     private var liveToggleBtn: Button? = null
+    private var liveChartView: SignalChartView? = null
 
     private lateinit var contentContainer: LinearLayout
     private lateinit var navButtons: Map<MainTab, Button>
@@ -199,6 +213,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildRootLayout(): View {
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.parseColor(palette.bg)
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.parseColor(palette.navBg)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor(COLOR_BG))
@@ -211,21 +230,79 @@ class MainActivity : AppCompatActivity() {
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor(COLOR_PRIMARY))
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setBackgroundColor(Color.parseColor(palette.bg))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        val titleView = TextView(this).apply {
-            text = getString(R.string.app_name)
+
+        // Gradient brand logo badge (matching .logo in HTML)
+        val logoBadge = TextView(this).apply {
+            text = "⌁"
+            gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = Typeface.DEFAULT_BOLD
+            background = FutureDrawables.logoGradient(this@MainActivity, 12)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                marginEnd = dp(10)
+            }
         }
-        topBar.addView(titleView)
+        topBar.addView(logoBadge)
+
+        val brandTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        brandTextCol.addView(
+            TextView(this).apply {
+                text = getString(R.string.app_name)
+                setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+        )
+        brandTextCol.addView(
+            TextView(this).apply {
+                text = getString(R.string.brand_eyebrow)
+                setTextColor(Color.parseColor(palette.accent))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                typeface = Typeface.DEFAULT_BOLD
+                letterSpacing = 0.12f
+            }
+        )
+        topBar.addView(brandTextCol)
+
+        // Theme quick-toggle button (☼ / ☾)
+        val themeToggleBtn = Button(this).apply {
+            val isDark = palette.isDark
+            text = if (isDark) "☼" else "☾"
+            contentDescription = if (isDark) getString(R.string.settings_theme_light) else getString(R.string.settings_theme_dark)
+            isAllCaps = false
+            minWidth = dp(44)
+            minimumWidth = dp(44)
+            minHeight = dp(40)
+            minimumHeight = dp(40)
+            stateListAnimator = null
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = FutureDrawables.rounded(this@MainActivity, palette.surface, palette.line, 11)
+            setOnClickListener {
+                preferences.darkThemeEnabled = !preferences.darkThemeEnabled
+                recreate()
+            }
+        }
+        topBar.addView(themeToggleBtn)
         root.addView(topBar)
+
+        val topDivider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+            setBackgroundColor(Color.parseColor(COLOR_BORDER))
+        }
+        root.addView(topDivider)
 
         val scrollView = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -251,7 +328,7 @@ class MainActivity : AppCompatActivity() {
 
         val navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.parseColor(COLOR_CARD))
+            setBackgroundColor(Color.parseColor(palette.navBg))
             setPadding(dp(6), dp(8), dp(6), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -290,9 +367,9 @@ class MainActivity : AppCompatActivity() {
             val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             topBar.setPadding(
                 dp(16) + bars.left,
-                dp(14) + bars.top,
+                dp(12) + bars.top,
                 dp(16) + bars.right,
-                dp(14)
+                dp(12)
             )
             contentContainer.setPadding(
                 dp(14) + bars.left,
@@ -326,12 +403,14 @@ class MainActivity : AppCompatActivity() {
     private fun updateNavBarStyles() {
         navButtons.forEach { (tab, button) ->
             val selected = tab == currentTab
-            button.background = roundedRect(
-                fillColor = if (selected) COLOR_PRIMARY else "#E2E8F0",
-                strokeColor = if (selected) COLOR_PRIMARY else COLOR_BORDER,
-                radiusDp = 8
+            button.background = if (selected) {
+                FutureDrawables.rounded(this, palette.accentSoft, palette.accent, 11)
+            } else {
+                FutureDrawables.rounded(this, palette.navBg, null, 11)
+            }
+            button.setTextColor(
+                Color.parseColor(if (selected) palette.accent else palette.textMuted)
             )
-            button.setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_PRIMARY))
             button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
     }
@@ -340,6 +419,7 @@ class MainActivity : AppCompatActivity() {
         liveStatusText = null
         liveSnapshotText = null
         liveToggleBtn = null
+        liveChartView = null
         contentContainer.removeAllViews()
         when (currentTab) {
             MainTab.HOME -> renderHomeTab()
@@ -350,71 +430,199 @@ class MainActivity : AppCompatActivity() {
     }
 
     // -------------------------------------------------------------------------
-    // HOME TAB
+    // HOME TAB (Future Intelligence Dashboard)
     // -------------------------------------------------------------------------
     private fun renderHomeTab() {
         contentContainer.addView(sectionHeader(getString(R.string.home_title), getString(R.string.home_subtitle)))
 
         val capabilities = networkCollector.collectCapabilities()
         val snapshot = networkCollector.collectSnapshot(sessionId = "home-preview")
+        val latest = activeRecord ?: cachedHistory.firstOrNull()
+        val latestReport = latest?.session?.report
 
-        // 1. Current Connection Summary Card
-        val connCard = createCard()
-        connCard.addView(cardTitle(getString(R.string.home_connection_card_title)))
-        connCard.addView(keyValueRow(getString(R.string.home_transport_label), snapshot.transport.name))
-        connCard.addView(
-            keyValueRow(
-                getString(R.string.home_radio_tech_label),
-                snapshot.radioTechnology?.name ?: getString(R.string.home_unknown)
-            )
+        // 1. Network Health Score Card (matching .score card in HTML)
+        val healthCard = createCard()
+        val healthTop = horizontalRow(topMarginDp = 0)
+        healthTop.addView(
+            cardTitle(getString(R.string.home_connection_card_title)),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        connCard.addView(
-            keyValueRow(
-                getString(R.string.home_validated_label),
-                formatTriStateBool(snapshot.internetValidated)
-            )
-        )
-        connCard.addView(
-            keyValueRow(
-                getString(R.string.home_captive_label),
-                formatTriStateBool(snapshot.captivePortalDetected)
-            )
-        )
+        val statusPillText = when {
+            latestReport != null -> "● ${latestReport.overallStatus.name}"
+            snapshot.internetValidated == true -> "● ${snapshot.transport.name}"
+            else -> "● ${snapshot.transport.name}"
+        }
+        val statusPillBg = when {
+            latestReport?.overallStatus == OverallStatus.POOR -> COLOR_BAD_BG
+            latestReport?.overallStatus == OverallStatus.DEGRADED -> COLOR_WARN_BG
+            snapshot.internetValidated == true -> COLOR_OK_BG
+            else -> COLOR_INFO_BG
+        }
+        val statusPillFg = when {
+            latestReport?.overallStatus == OverallStatus.POOR -> COLOR_BAD_TEXT
+            latestReport?.overallStatus == OverallStatus.DEGRADED -> COLOR_WARN_TEXT
+            snapshot.internetValidated == true -> COLOR_OK_TEXT
+            else -> palette.accent
+        }
+        healthTop.addView(pillLabel(statusPillText, statusPillBg, statusPillFg))
+        healthCard.addView(healthTop)
 
-        val btnRow = horizontalRow(topMarginDp = 10)
+        val scoreRow = horizontalRow(topMarginDp = 14)
+        val scoreVal = latestReport?.componentScores?.let { sc ->
+            listOfNotNull(sc.radioQuality, sc.internetPerformance, sc.stability, sc.dnsReachability)
+                .takeIf { it.isNotEmpty() }
+                ?.average()?.toInt()
+        }
+        val ring = ScoreRingView(this).apply {
+            progress = when {
+                scoreVal != null -> (scoreVal / 100f).coerceIn(0.08f, 1f)
+                snapshot.internetValidated == true -> 0.82f
+                else -> 0.35f
+            }
+            ringColor = Color.parseColor(statusPillFg)
+            trackColor = Color.parseColor(palette.line)
+            innerBgColor = Color.parseColor(palette.surface)
+            primaryText = scoreVal?.toString() ?: snapshot.transport.name
+            secondaryText = if (scoreVal != null) "/ 100" else (snapshot.radioTechnology?.name ?: "LIVE")
+            primaryTextColor = Color.parseColor(COLOR_TEXT_PRIMARY)
+            secondaryTextColor = Color.parseColor(COLOR_TEXT_SECONDARY)
+            layoutParams = LinearLayout.LayoutParams(dp(106), dp(106)).apply {
+                marginEnd = dp(16)
+            }
+        }
+        scoreRow.addView(ring)
+
+        val scoreInfoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        scoreInfoCol.addView(
+            bodyText(
+                if (snapshot.internetValidated == true) {
+                    "${snapshot.transport.name} • ${getString(R.string.home_yes)}"
+                } else {
+                    snapshot.transport.name
+                },
+                sizeSp = 17f,
+                bold = true
+            )
+        )
+        scoreInfoCol.addView(
+            bodyText(
+                "${getString(R.string.home_radio_tech_label)}: ${snapshot.radioTechnology?.name ?: getString(R.string.home_unknown)}\n" +
+                    "${getString(R.string.home_captive_label)}: ${formatTriStateBool(snapshot.captivePortalDetected)}",
+                sizeSp = 12.5f,
+                topMarginDp = 4,
+                colorHex = COLOR_TEXT_SECONDARY
+            )
+        )
+        scoreRow.addView(scoreInfoCol)
+        healthCard.addView(scoreRow)
+
+        val btnRow = horizontalRow(topMarginDp = 14)
         btnRow.addView(
             primaryButton(getString(R.string.home_diagnose_cta)) {
                 switchTab(MainTab.DIAGNOSE)
                 startDiagnosis(baseline = null)
             },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f).apply {
-                marginEnd = dp(6)
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f).apply {
+                marginEnd = dp(8)
             }
         )
         btnRow.addView(
             secondaryButton(getString(R.string.home_refresh)) { renderCurrentTab() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f)
+        )
+        healthCard.addView(btnRow)
+        contentContainer.addView(healthCard)
+
+        // 2. AI Insight Gradient Card (matching .card.ai in HTML)
+        val aiCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = FutureDrawables.aiGradient(this@MainActivity, 18)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        val aiTop = horizontalRow(topMarginDp = 0)
+        val aiBadge = TextView(this).apply {
+            text = "✧"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            background = FutureDrawables.logoGradient(this@MainActivity, 12)
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        }
+        aiTop.addView(aiBadge)
+        aiTop.addView(
+            View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) }
+        )
+        aiTop.addView(pillLabel(getString(R.string.home_ai_insight_tag), "#2816BFFF", "#16BFFF"))
+        aiCard.addView(aiTop)
+
+        val aiHeadline = latestReport?.let {
+            DeterministicFallbackExplainer.build(it, preferences.localeCode).headline
+        } ?: getString(R.string.diag_title)
+        val aiSummary = latestReport?.let {
+            DeterministicFallbackExplainer.build(it, preferences.localeCode).plainLanguageSummary
+        } ?: getString(R.string.diag_empty_state)
+
+        aiCard.addView(bodyText(aiHeadline, sizeSp = 17f, bold = true, topMarginDp = 12, colorHex = "#EEF7FF"))
+        aiCard.addView(bodyText(aiSummary, sizeSp = 12.5f, topMarginDp = 4, colorHex = "#C4D8EF"))
+        contentContainer.addView(aiCard)
+
+        // 3. 2x2 Quick Stat Grid (matching .grid.four -> 2x2 on mobile in HTML)
+        val scores = latestReport?.componentScores
+        val internetText = scores?.internetPerformance?.let { "$it / 100" } ?: formatTriStateBool(snapshot.internetValidated)
+        val radioText = scores?.radioQuality?.let { "$it / 100" } ?: (snapshot.radioTechnology?.name ?: getString(R.string.home_unknown))
+        val stabilityText = scores?.stability?.let { "$it / 100" } ?: "—"
+        val netText = snapshot.transport.name
+
+        val statRow1 = horizontalRow(topMarginDp = 0).apply {
+            (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(10)
+        }
+        statRow1.addView(
+            statTile("↓", getString(R.string.pro_score_internet), internetText),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        )
+        statRow1.addView(
+            statTile("⌁", getString(R.string.pro_score_radio), radioText),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        connCard.addView(btnRow)
-        contentContainer.addView(connCard)
+        contentContainer.addView(statRow1)
 
-        // 1b. Foreground Live Monitor Card (strict 60s cap, auto-stops in onStop)
+        val statRow2 = horizontalRow(topMarginDp = 0).apply {
+            (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(12)
+        }
+        statRow2.addView(
+            statTile("◷", getString(R.string.pro_score_stability), stabilityText),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        )
+        statRow2.addView(
+            statTile("◉", getString(R.string.home_transport_label), netText),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        contentContainer.addView(statRow2)
+
+        // 4. Foreground Live Monitor Card (strict 60s cap, auto-stops in onStop)
         contentContainer.addView(buildLiveMonitorCard())
 
-        // 2. Onboarding / Permission Education Card (shown before OS prompt)
+        // 5. Onboarding / Permission Education Card (shown before OS prompt)
         val needsOptionalPerms = !capabilities.hasFineLocationPermission || !capabilities.hasReadPhoneStatePermission
         if (needsOptionalPerms && !preferences.permissionEducationDismissed) {
-            val permCard = createCard(fillColor = "#FFFBEB", strokeColor = "#F59E0B")
-            permCard.addView(cardTitle(getString(R.string.perm_card_title)))
-            permCard.addView(bodyText(getString(R.string.perm_card_body), topMarginDp = 6))
+            val permCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = COLOR_WARN_TEXT)
+            permCard.addView(cardTitle(getString(R.string.perm_card_title), colorHex = COLOR_WARN_TEXT))
+            permCard.addView(bodyText(getString(R.string.perm_card_body), sizeSp = 13f, topMarginDp = 6))
 
-            val permActions = horizontalRow(topMarginDp = 10)
+            val permActions = horizontalRow(topMarginDp = 12)
             permActions.addView(
                 primaryButton(getString(R.string.perm_grant_cta)) {
                     requestOptionalRadioPermissions()
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f).apply {
-                    marginEnd = dp(6)
+                    marginEnd = dp(8)
                 }
             )
             permActions.addView(
@@ -427,29 +635,29 @@ class MainActivity : AppCompatActivity() {
             permCard.addView(permActions)
             contentContainer.addView(permCard)
         } else if (!needsOptionalPerms) {
-            val okBanner = createCard(fillColor = COLOR_OK_BG, strokeColor = "#86EFAC")
+            val okBanner = createCard(fillColor = COLOR_OK_BG, strokeColor = COLOR_OK_TEXT)
             okBanner.addView(bodyText(getString(R.string.perm_all_granted), colorHex = COLOR_OK_TEXT, bold = true))
             contentContainer.addView(okBanner)
         }
 
-        // 3. Device Capability Availability Badges
+        // 6. Device Capability Availability Badges
         val capCard = createCard()
         capCard.addView(cardTitle(getString(R.string.home_capabilities_title)))
-        capCard.addView(bodyText(getString(R.string.home_capabilities_note), sizeSp = 12f, topMarginDp = 2))
+        capCard.addView(bodyText(getString(R.string.home_capabilities_note), sizeSp = 12f, topMarginDp = 2, colorHex = COLOR_TEXT_SECONDARY))
         capCard.addView(
             bodyText(
                 "${capabilities.deviceFamily} • API ${capabilities.sdkInt} • ${capabilities.capabilityProfileVersion}",
                 sizeSp = 12f,
                 topMarginDp = 4,
-                colorHex = COLOR_TEXT_SECONDARY
+                colorHex = palette.accent
             )
         )
 
         capabilities.items.forEach { item ->
             val itemBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundedRect(COLOR_SURFACE2, COLOR_BORDER, 12)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -462,10 +670,37 @@ class MainActivity : AppCompatActivity() {
             )
             headerRow.addView(availabilityBadge(item.availability))
             itemBox.addView(headerRow)
-            itemBox.addView(bodyText(item.humanReadableReason, sizeSp = 12f, topMarginDp = 4))
+            itemBox.addView(bodyText(item.humanReadableReason, sizeSp = 12f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY))
             capCard.addView(itemBox)
         }
         contentContainer.addView(capCard)
+    }
+
+    private fun statTile(iconGlyph: String, label: String, value: String): View {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = FutureDrawables.cardGradient(this@MainActivity, palette, 16)
+        }
+        val ico = TextView(this).apply {
+            text = iconGlyph
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(palette.accent))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            background = FutureDrawables.rounded(this@MainActivity, palette.accentSoft, null, 11)
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(10) }
+        }
+        tile.addView(ico)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        col.addView(bodyText(label, sizeSp = 11f, colorHex = COLOR_TEXT_SECONDARY))
+        col.addView(bodyText(value, sizeSp = 15f, bold = true, topMarginDp = 2))
+        tile.addView(col)
+        return tile
     }
 
     // -------------------------------------------------------------------------
@@ -496,28 +731,39 @@ class MainActivity : AppCompatActivity() {
         )
         contentContainer.addView(headerRow)
 
-        // Pre-test data disclosure banner (FR-PERF-007)
-        val disclosureCard = createCard(fillColor = COLOR_INFO_BG, strokeColor = "#7DD3FC")
-        disclosureCard.addView(cardTitle(getString(R.string.diag_disclosure_title), colorHex = COLOR_INFO_TEXT))
+        // Pre-test data disclosure hero banner (FR-PERF-007, matching .hero in HTML)
+        val disclosureCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = FutureDrawables.heroGradient(this@MainActivity, 20)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        disclosureCard.addView(
+            pillLabel(
+                "${networkCollector.currentTransport().name} • ${orchestrator.estimatedDataUsageLabel}",
+                "#2816BFFF",
+                "#16BFFF"
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) }
+            }
+        )
+        disclosureCard.addView(cardTitle(getString(R.string.diag_disclosure_title), colorHex = "#EEF7FF"))
         disclosureCard.addView(
             bodyText(
                 getString(R.string.diag_disclosure_body),
                 sizeSp = 13f,
-                topMarginDp = 4,
-                colorHex = COLOR_INFO_TEXT
-            )
-        )
-        disclosureCard.addView(
-            bodyText(
-                "${getString(R.string.home_transport_label)}: ${networkCollector.currentTransport().name} • ${orchestrator.estimatedDataUsageLabel}",
-                sizeSp = 12f,
-                bold = true,
                 topMarginDp = 6,
-                colorHex = COLOR_INFO_TEXT
+                colorHex = "#C4D8EF"
             )
         )
 
-        val actionRow = horizontalRow(topMarginDp = 10)
+        val actionRow = horizontalRow(topMarginDp = 14)
         val startBtn = primaryButton(getString(R.string.diag_start_cta)) {
             startDiagnosis(baseline = null)
         }.apply {
@@ -532,18 +778,18 @@ class MainActivity : AppCompatActivity() {
         }
         actionRow.addView(
             startBtn,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(6) }
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f).apply { marginEnd = dp(8) }
         )
         actionRow.addView(
             cancelBtn,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f)
         )
         disclosureCard.addView(actionRow)
         contentContainer.addView(disclosureCard)
 
         // Live step status card
         if (isDiagnosing) {
-            val progCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = "#F59E0B")
+            val progCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = COLOR_WARN_TEXT)
             progCard.addView(cardTitle(getString(R.string.diag_running_label), colorHex = COLOR_WARN_TEXT))
             val stepTv = bodyText(stepLabel(currentStep), bold = true, topMarginDp = 6, colorHex = COLOR_WARN_TEXT)
             progCard.addView(stepTv)
@@ -552,7 +798,7 @@ class MainActivity : AppCompatActivity() {
             // so announce the current step transition to screen readers explicitly.
             stepTv.announceForAccessibility(stepLabel(currentStep))
         } else if (lastCancelled) {
-            val cancelCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = "#F59E0B")
+            val cancelCard = createCard(fillColor = COLOR_WARN_BG, strokeColor = COLOR_WARN_TEXT)
             cancelCard.addView(bodyText(getString(R.string.diag_cancelled_msg), colorHex = COLOR_WARN_TEXT, bold = true))
             contentContainer.addView(cancelCard)
         }
@@ -955,7 +1201,7 @@ class MainActivity : AppCompatActivity() {
                 val fBox = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(10), dp(8), dp(10), dp(8))
-                    background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+                    background = roundedRect(COLOR_SURFACE2, COLOR_BORDER, 12)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1064,10 +1310,37 @@ class MainActivity : AppCompatActivity() {
     private fun renderSettingsTab() {
         contentContainer.addView(sectionHeader(getString(R.string.settings_title), null))
 
+        // 0. Appearance (Future Intelligence Dark / Light theme)
+        val themeCard = createCard()
+        themeCard.addView(cardTitle(getString(R.string.settings_theme_section)))
+        themeCard.addView(bodyText(getString(R.string.settings_theme_desc), sizeSp = 12f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY))
+        val themeRow = horizontalRow(topMarginDp = 10)
+        val isDark = preferences.darkThemeEnabled
+        themeRow.addView(
+            selectablePillButton(getString(R.string.settings_theme_dark), selected = isDark) {
+                if (!preferences.darkThemeEnabled) {
+                    preferences.darkThemeEnabled = true
+                    recreate()
+                }
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        )
+        themeRow.addView(
+            selectablePillButton(getString(R.string.settings_theme_light), selected = !isDark) {
+                if (preferences.darkThemeEnabled) {
+                    preferences.darkThemeEnabled = false
+                    recreate()
+                }
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        themeCard.addView(themeRow)
+        contentContainer.addView(themeCard)
+
         // 1. Simple vs Professional Mode
         val modeCard = createCard()
         modeCard.addView(cardTitle(getString(R.string.settings_mode_section)))
-        modeCard.addView(bodyText(getString(R.string.settings_mode_desc), sizeSp = 12f, topMarginDp = 4))
+        modeCard.addView(bodyText(getString(R.string.settings_mode_desc), sizeSp = 12f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY))
         val modeRow = horizontalRow(topMarginDp = 10)
         val isSimple = preferences.uiMode == UiMode.SIMPLE
         modeRow.addView(
@@ -1196,7 +1469,7 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+            background = roundedRect(COLOR_SURFACE2, COLOR_BORDER, 12)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1451,7 +1724,7 @@ class MainActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+            background = roundedRect(COLOR_SURFACE2, COLOR_BORDER, 12)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1502,11 +1775,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildLiveMonitorCard(): View {
-        val card = createCard(fillColor = "#F0FDFA", strokeColor = "#5EEAD4")
-        card.addView(cardTitle(getString(R.string.live_monitor_title), colorHex = COLOR_PRIMARY))
+        val card = createCard()
+        val topRow = horizontalRow(topMarginDp = 0)
+        topRow.addView(
+            cardTitle(getString(R.string.live_monitor_title)),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        topRow.addView(pillLabel("60s • ≥2s", palette.accentSoft, palette.accent))
+        card.addView(topRow)
         card.addView(bodyText(getString(R.string.live_monitor_desc), sizeSp = 12f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY))
 
-        val statusTv = bodyText("", sizeSp = 13f, bold = true, topMarginDp = 8, colorHex = COLOR_PRIMARY)
+        val chart = SignalChartView(this).apply {
+            lineColor = Color.parseColor(palette.accent)
+            gridColor = Color.parseColor(palette.line)
+            if (liveSignalSeries.size >= 2) {
+                points = liveSignalSeries.toList()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(96)
+            ).apply { topMargin = dp(10) }
+        }
+        liveChartView = chart
+        card.addView(chart)
+
+        val statusTv = bodyText("", sizeSp = 13f, bold = true, topMarginDp = 8, colorHex = palette.accent)
         val snapshotTv = bodyText("", sizeSp = 12f, topMarginDp = 4, colorHex = COLOR_TEXT_SECONDARY)
         val toggleBtn = primaryButton("") {
             if (liveMonitor.isRunning) {
@@ -1562,6 +1855,15 @@ class MainActivity : AppCompatActivity() {
             val sigMetric = snap.metrics.firstOrNull {
                 it.code in setOf("NR_SS_RSRP", "LTE_RSRP", "WIFI_RSSI") && it.numericValue != null
             }
+            val sigVal = sigMetric?.numericValue
+            if (sigVal != null) {
+                val normalized = ((sigVal + 120.0) / 80.0).toFloat().coerceIn(0.1f, 0.95f)
+                liveSignalSeries.add(normalized)
+                if (liveSignalSeries.size > 20) liveSignalSeries.removeAt(0)
+                if (liveSignalSeries.size >= 2) {
+                    liveChartView?.points = liveSignalSeries.toList()
+                }
+            }
             val sigText = sigMetric?.let { "${it.code}: ${it.numericValue!!.toInt()} ${it.unit.orEmpty()}" }
                 ?: getString(R.string.res_na)
             snapshotTv.text = "${snap.transport.name} • ${snap.radioTechnology?.name ?: getString(R.string.home_unknown)} • $sigText"
@@ -1569,10 +1871,10 @@ class MainActivity : AppCompatActivity() {
 
         if (state.isRunning) {
             toggleBtn.text = getString(R.string.live_monitor_stop)
-            toggleBtn.background = roundedRect(COLOR_DANGER, COLOR_DANGER, 8)
+            toggleBtn.background = roundedRect(COLOR_DANGER, COLOR_DANGER, 12)
         } else {
             toggleBtn.text = getString(R.string.live_monitor_start)
-            toggleBtn.background = roundedRect(COLOR_PRIMARY, COLOR_PRIMARY, 8)
+            toggleBtn.background = FutureDrawables.primaryButtonGradient(this, 12)
         }
     }
 
@@ -1701,7 +2003,7 @@ class MainActivity : AppCompatActivity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedRect("#F8FAFC", COLOR_BORDER, 8)
+            background = roundedRect(COLOR_SURFACE2, COLOR_BORDER, 12)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1792,11 +2094,15 @@ class MainActivity : AppCompatActivity() {
         return box
     }
 
-    private fun createCard(fillColor: String = COLOR_CARD, strokeColor: String = COLOR_BORDER): LinearLayout =
+    private fun createCard(fillColor: String? = null, strokeColor: String = COLOR_BORDER): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = roundedRect(fillColor, strokeColor, 10)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = if (fillColor == null) {
+                FutureDrawables.cardGradient(this@MainActivity, palette, 18)
+            } else {
+                roundedRect(fillColor, strokeColor, 18)
+            }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1807,7 +2113,7 @@ class MainActivity : AppCompatActivity() {
         bodyText(text, sizeSp = 16f, bold = true, colorHex = colorHex)
 
     private fun tierLabel(text: String): TextView =
-        bodyText(text, sizeSp = 12f, bold = true, colorHex = COLOR_PRIMARY)
+        bodyText(text, sizeSp = 11.5f, bold = true, colorHex = palette.accent)
 
     private fun bodyText(
         text: String,
@@ -1877,39 +2183,48 @@ class MainActivity : AppCompatActivity() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         setTextColor(Color.parseColor(fgHex))
         setTypeface(typeface, Typeface.BOLD)
-        setPadding(dp(8), dp(3), dp(8), dp(3))
-        background = roundedRect(bgHex, fgHex, 12)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = FutureDrawables.rounded(this@MainActivity, bgHex, null, 20)
     }
 
     private fun primaryButton(label: String, onClick: () -> Unit): Button = Button(this).apply {
         text = label
         isAllCaps = false
+        stateListAnimator = null
+        minHeight = dp(46)
+        minimumHeight = dp(46)
         setTextColor(Color.WHITE)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
-        background = roundedRect(COLOR_PRIMARY, COLOR_PRIMARY, 8)
-        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = FutureDrawables.primaryButtonGradient(this@MainActivity, 12)
+        setPadding(dp(14), dp(10), dp(14), dp(10))
         setOnClickListener { onClick() }
     }
 
     private fun secondaryButton(label: String, onClick: () -> Unit): Button = Button(this).apply {
         text = label
         isAllCaps = false
+        stateListAnimator = null
+        minHeight = dp(46)
+        minimumHeight = dp(46)
         setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        background = roundedRect("#E2E8F0", COLOR_BORDER, 8)
-        setPadding(dp(10), dp(9), dp(10), dp(9))
+        background = roundedRect(COLOR_SURFACE2, COLOR_BORDER, 12)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
         setOnClickListener { onClick() }
     }
 
     private fun dangerButton(label: String, onClick: () -> Unit): Button = Button(this).apply {
         text = label
         isAllCaps = false
+        stateListAnimator = null
+        minHeight = dp(46)
+        minimumHeight = dp(46)
         setTextColor(Color.WHITE)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         typeface = Typeface.DEFAULT_BOLD
-        background = roundedRect(COLOR_DANGER, COLOR_DANGER, 8)
-        setPadding(dp(10), dp(9), dp(10), dp(9))
+        background = roundedRect("#DC2626", "#EF4444", 12)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
         setOnClickListener { onClick() }
     }
 
@@ -1917,15 +2232,18 @@ class MainActivity : AppCompatActivity() {
         Button(this).apply {
             text = label
             isAllCaps = false
+            stateListAnimator = null
+            minHeight = dp(44)
+            minimumHeight = dp(44)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_PRIMARY))
             typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            background = roundedRect(
-                fillColor = if (selected) COLOR_ACCENT else "#E2E8F0",
-                strokeColor = if (selected) COLOR_PRIMARY else COLOR_BORDER,
-                radiusDp = 8
-            )
-            setPadding(dp(8), dp(9), dp(8), dp(9))
+            background = if (selected) {
+                FutureDrawables.primaryButtonGradient(this@MainActivity, 11)
+            } else {
+                roundedRect(COLOR_SURFACE2, COLOR_BORDER, 11)
+            }
+            setPadding(dp(10), dp(9), dp(10), dp(9))
             setOnClickListener { onClick() }
         }
 

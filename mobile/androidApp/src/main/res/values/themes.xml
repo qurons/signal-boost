@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.SignalBoost" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="colorPrimary">#134E4A</item>
-        <item name="colorPrimaryDark">#0F3D3A</item>
-        <item name="colorAccent">#0D9488</item>
+        <item name="colorPrimary">#16BFFF</item>
+        <item name="colorPrimaryDark">#071426</item>
+        <item name="colorAccent">#8065FF</item>
+        <item name="android:windowBackground">#071426</item>
+        <item name="android:statusBarColor">#071426</item>
+        <item name="android:navigationBarColor">#0A1A2F</item>
     </style>
 </resources>

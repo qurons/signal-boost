@@ -193,4 +193,12 @@
     <string name="multi_ep_summary_fmt">Сравнены результаты %1$d независимых тестовых серверов в этой сети.</string>
     <string name="multi_ep_dl_ratio">Разброс загрузки (Max/Min)</string>
     <string name="multi_ep_rtt_spread">Разброс задержки</string>
+
+    <!-- Future Intelligence Theme & Appearance -->
+    <string name="brand_eyebrow">FUTURE INTELLIGENCE</string>
+    <string name="settings_theme_section">Оформление</string>
+    <string name="settings_theme_desc">Переключайте тёмную и светлую темы Future Intelligence.</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="home_ai_insight_tag">AI АНАЛИЗ</string>
 </resources>

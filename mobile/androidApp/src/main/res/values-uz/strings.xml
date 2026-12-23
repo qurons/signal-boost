@@ -193,4 +193,12 @@
     <string name="multi_ep_summary_fmt">Ushbu tarmoqda %1$d ta mustaqil test serveri solishtirildi.</string>
     <string name="multi_ep_dl_ratio">Yuklab olish farqi (Max/Min)</string>
     <string name="multi_ep_rtt_spread">Kechikish farqi</string>
+
+    <!-- Future Intelligence Theme & Appearance -->
+    <string name="brand_eyebrow">FUTURE INTELLIGENCE</string>
+    <string name="settings_theme_section">Ko\'rinish</string>
+    <string name="settings_theme_desc">Future Intelligence Qorong\'i va Yorug\' mavzulari o\'rtasida almashing.</string>
+    <string name="settings_theme_dark">Qorong\'i</string>
+    <string name="settings_theme_light">Yorug\'</string>
+    <string name="home_ai_insight_tag">AI XULOSA</string>
 </resources>
