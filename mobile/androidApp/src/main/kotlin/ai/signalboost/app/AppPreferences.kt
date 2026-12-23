@@ -27,6 +27,7 @@ class AppPreferences(context: Context) {
     companion object {
         const val PREFS_NAME = "signalboost_mvp_prefs"
         const val POLICY_VERSION = "privacy-1.0.0"
+        const val DEFAULT_BACKEND_BASE_URL = "https://signal.mosin.uz"
 
         private const val KEY_UI_MODE = "ui_mode"
         private const val KEY_LOCALE = "locale_tag"
@@ -71,7 +72,7 @@ class AppPreferences(context: Context) {
         }
 
     var backendBaseUrl: String
-        get() = prefs.getString(KEY_BACKEND_BASE_URL, "").orEmpty().trim()
+        get() = prefs.getString(KEY_BACKEND_BASE_URL, DEFAULT_BACKEND_BASE_URL).orEmpty().trim()
         set(value) {
             prefs.edit().putString(KEY_BACKEND_BASE_URL, value.trim().trimEnd('/')).apply()
         }
