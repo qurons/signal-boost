@@ -31,9 +31,9 @@ SignalBoost AI **never**:
 | `shared/consent/` | Purpose-scoped `ConsentStateMachine` (`LOCAL_DIAGNOSTICS` active; cloud sync, external AI, crowd telemetry default OFF). | Platform-agnostic Kotlin |
 | `shared/history/` | Offline-first `LocalHistoryRepository` contract and storage primitives. | Platform-agnostic Kotlin |
 | `shared/diagnostics/` | `DeterministicRuleEngine` (`rules-1.0.0`), `DeterministicFallbackExplainer` (`en`/`uz`/`ru`), `RetestComparisonEngine`, and 12-case Golden Dataset suite. | Platform-agnostic Kotlin |
-| `backend/` | Kotlin + Spring Boot 4.0.2 modular monolith: REST API (`backend/openapi/openapi.yaml`, 16 operations), PostgreSQL schema (`backend/db/schema/V1__initial_schema.sql`, 10 tables), `docker-compose.yml`, and Gemini explanation adapter with deterministic fallback. | JVM 21 / Spring Boot |
+| `backend/` | Kotlin + Spring Boot 4.0.2 modular monolith: REST API (`backend/openapi/openapi.yaml`, 18 operations), PostgreSQL Flyway migrations (`V1__initial_schema.sql` 10 tables + `V2__crowd_aggregation_tables.sql`), hardened `Dockerfile`, `docker-compose.yml`, and Gemini explanation adapter with deterministic fallback. | JVM 21 / Spring Boot |
 | `mobile/measurement/` | Coroutine-based active performance engine (`perf-1.0.0`): bounded goodput download/upload, RTT distribution, `CONSECUTIVE_ABS_DIFF_MEAN` jitter, DNS timing, cooperative cancellation, and quality flags. | Platform-agnostic Kotlin/JVM |
-| `mobile/androidApp/` | Android app (`minSdk 26`, `compileSdk/targetSdk 36`): public Telephony/Connectivity adapters, Simple & Professional UI modes, offline local diagnosis/history, permission education, and `en`/`uz`/`ru` string resources. | Android |
+| `mobile/androidApp/` | Android app (`minSdk 26`, `compileSdk/targetSdk 36`): public Telephony/Connectivity adapters, Future Intelligence Dark/Light UI, Simple & Professional modes, offline local diagnosis/history, R8 + env-based release signing, and `en`/`uz`/`ru` string resources (163 keys). | Android |
 | `spikes/android-capability-probe/` | Phase 0 (`SBA-0001`) standalone Android capability probe spike (`:contracts`, `:app`) validating public API availability and permission-denial safety. | Android + JVM |
 | `docs/` | ADRs (`docs/adr/ADR-000`..`ADR-010`), machine-readable contracts (`docs/contracts/`), Phase 0 feasibility/OEM/measurement plans (`docs/phase0/`), `TRACEABILITY_MATRIX.md`, `RISK_REGISTER.md`, and `FILE_OWNERSHIP.md`. | Documentation & Contracts |
 | `SignalDoc/` | Governing specifications: Master Charter, PRD, SRS/TZ, domain/platform/backend/AI/measurement/UX/QA/DevOps specs, and agent orchestration rules. | Governing Spec Baseline |
@@ -63,12 +63,19 @@ Ensure JDK 21 is active (`JAVA_HOME` pointing to JDK 21). Use the checked-in **G
 
 ### Run Shared, Backend & Measurement Tests
 ```bash
-./gradlew :shared:consent:test :shared:diagnostics:test :backend:test :mobile:measurement:test
+./gradlew :shared:consent:test :shared:diagnostics:test :shared:networking:test :backend:test :mobile:measurement:test
 ```
 
-### Run Android Unit Tests & Build Debug APK
+### Run Android Unit Tests & Build Debug + AndroidTest APKs
 ```bash
-./gradlew :mobile:androidApp:testDebugUnitTest :mobile:androidApp:assembleDebug
+./gradlew :mobile:androidApp:testDebugUnitTest :mobile:androidApp:assembleDebug :mobile:androidApp:assembleDebugAndroidTest
+```
+
+### Run Android Instrumented Tests Headlessly in `apksim` (Docker, No KVM)
+```bash
+mkdir -p apksim-out && cp mobile/androidApp/build/outputs/apk/debug/androidApp-debug.apk mobile/androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk apksim-out/
+docker run --rm -v "$PWD/apksim-out:/work" --entrypoint instrument.py ghcr.io/aglose/apksim:0.102.0 \
+  androidApp-debug.apk androidApp-debug-androidTest.apk --xml /work/junit.xml
 ```
 
 ### Run Phase 0 Android Capability Probe Spike Tests
@@ -99,6 +106,7 @@ The backend works **completely offline with zero API keys configured**. External
 | `GEMINI_TIMEOUT_MS` | No | `8000` | Bounded HTTP timeout before automatic deterministic fallback. |
 | `SIGNALBOOST_AI_ENABLED` | No | `true` | Feature kill-switch to force deterministic fallback globally. |
 | `PORT` | No | `8080` | Backend HTTP port. |
+| `SIGNALBOOST_RELEASE_STORE_FILE` | **No** (Play release only) | *(unsigned release)* | Path to Android release keystore file (used by `:mobile:androidApp:assembleRelease` / `bundleRelease` alongside `SIGNALBOOST_RELEASE_STORE_PASSWORD`, `SIGNALBOOST_RELEASE_KEY_ALIAS`, `SIGNALBOOST_RELEASE_KEY_PASSWORD`). |
 
 ---
 
