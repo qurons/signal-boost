@@ -46,12 +46,12 @@
 
     <!-- Probe Steps -->
     <string name="step_idle">Ready to run diagnosis</string>
-    <string name="step_collecting_radio">1/6 Collecting OS connectivity and radio snapshotвЂ¦</string>
-    <string name="step_dns">2/6 Measuring DNS resolution latencyвЂ¦</string>
-    <string name="step_latency">3/6 Measuring endpoint RTT and jitterвЂ¦</string>
-    <string name="step_throughput">4/6 Measuring bounded download goodputвЂ¦</string>
-    <string name="step_upload">5/6 Measuring bounded upload goodputвЂ¦</string>
-    <string name="step_evaluating">6/6 Running deterministic diagnostic rulesвЂ¦</string>
+    <string name="step_collecting_radio">1/6 Collecting OS connectivity and radio snapshot…</string>
+    <string name="step_dns">2/6 Measuring DNS resolution latency…</string>
+    <string name="step_latency">3/6 Measuring endpoint RTT and jitter…</string>
+    <string name="step_throughput">4/6 Measuring bounded download goodput…</string>
+    <string name="step_upload">5/6 Measuring bounded upload goodput…</string>
+    <string name="step_evaluating">6/6 Running deterministic diagnostic rules…</string>
 
     <!-- Mode Labels -->
     <string name="mode_simple">Simple Mode</string>
@@ -148,9 +148,9 @@
     <string name="live_monitor_desc">Samples OS signal and transport every 2 seconds while this screen stays open. Automatically stops after 60 seconds or when you leave the app (zero background polling).</string>
     <string name="live_monitor_start">Start Live Monitor (60s)</string>
     <string name="live_monitor_stop">Stop Monitor</string>
-    <string name="live_monitor_idle">Stopped вЂў Cap: 60s вЂў Interval: в‰Ґ2s</string>
-    <string name="live_monitor_running_fmt">Active вЂў Remaining: %1$ds / %2$ds вЂў Samples: %3$d</string>
-    <string name="live_monitor_capped_fmt">Auto-stopped at 60s cap вЂў Samples collected: %1$d</string>
+    <string name="live_monitor_idle">Stopped • Cap: 60s • Interval: ≥2s</string>
+    <string name="live_monitor_running_fmt">Active • Remaining: %1$ds / %2$ds • Samples: %3$d</string>
+    <string name="live_monitor_capped_fmt">Auto-stopped at 60s cap • Samples collected: %1$d</string>
 
     <!-- Secondary Endpoint Retest & Explanation Source -->
     <string name="res_retest_same_cta">Retest Same Network</string>

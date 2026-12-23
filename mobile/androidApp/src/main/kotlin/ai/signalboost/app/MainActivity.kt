@@ -46,6 +46,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -204,6 +206,25 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor(COLOR_PRIMARY))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val titleView = TextView(this).apply {
+            text = getString(R.string.app_name)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        topBar.addView(titleView)
+        root.addView(topBar)
+
         val scrollView = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -229,7 +250,7 @@ class MainActivity : AppCompatActivity() {
         val navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.parseColor(COLOR_CARD))
-            setPadding(dp(4), dp(6), dp(4), dp(8))
+            setPadding(dp(6), dp(8), dp(6), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -247,6 +268,10 @@ class MainActivity : AppCompatActivity() {
             val btn = Button(this).apply {
                 text = getString(labelRes)
                 isAllCaps = false
+                minHeight = dp(48)
+                minimumHeight = dp(48)
+                stateListAnimator = null
+                setPadding(dp(4), dp(8), dp(4), dp(8))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     setMargins(dp(3), 0, dp(3), 0)
@@ -258,6 +283,30 @@ class MainActivity : AppCompatActivity() {
         }
         navButtons = btnMap
         root.addView(navBar)
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
+            val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            topBar.setPadding(
+                dp(16) + bars.left,
+                dp(14) + bars.top,
+                dp(16) + bars.right,
+                dp(14)
+            )
+            contentContainer.setPadding(
+                dp(14) + bars.left,
+                dp(14),
+                dp(14) + bars.right,
+                dp(20)
+            )
+            navBar.setPadding(
+                dp(6) + bars.left,
+                dp(8),
+                dp(6) + bars.right,
+                dp(8) + bars.bottom
+            )
+            windowInsets
+        }
+
         updateNavBarStyles()
         return root
     }

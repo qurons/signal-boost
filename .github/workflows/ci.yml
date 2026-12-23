@@ -285,11 +285,24 @@ jobs:
       - name: Set up Gradle (wrapper)
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Android app unit tests and assemble debug APK
+      - name: Run Android app unit tests and assemble debug + androidTest APKs
         run: >
           ./gradlew --no-daemon --stacktrace
           :mobile:androidApp:testDebugUnitTest
           :mobile:androidApp:assembleDebug
+          :mobile:androidApp:assembleDebugAndroidTest
+
+      - name: Run Android instrumented tests in apksim (Docker, no KVM)
+        run: |
+          mkdir -p apksim-out
+          cp mobile/androidApp/build/outputs/apk/debug/androidApp-debug.apk apksim-out/
+          cp mobile/androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk apksim-out/
+          docker run --rm \
+            -v "$PWD/apksim-out:/work" \
+            --entrypoint instrument.py \
+            ghcr.io/aglose/apksim:0.102.0 \
+            androidApp-debug.apk androidApp-debug-androidTest.apk \
+            --xml /work/junit.xml
 
       - name: Run Phase 0 Android Capability Probe spike tests
         run: >
@@ -304,5 +317,6 @@ jobs:
           name: android-test-reports
           path: |
             mobile/androidApp/build/reports/tests/
+            apksim-out/junit.xml
             spikes/android-capability-probe/**/build/reports/tests/
           if-no-files-found: ignore
